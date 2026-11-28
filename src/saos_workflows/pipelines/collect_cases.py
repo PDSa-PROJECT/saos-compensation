@@ -94,7 +94,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
                 identifier = item["id"]
                 if identifier in seen:
                     continue
-                detail = api.fetch_judgment(identifier, session=session, timeout=timeout)
+                detail = api.fetch_judgment(identifier, session=session, timeout=timeout, allow_empty_text=True)
                 selection = select_judgment(detail["data"], divisions, start, end)
                 record = selection["record"]
                 rows.append({
