@@ -229,7 +229,7 @@ def test_court_dump_validates_transport_without_processing(monkeypatch, defect):
         assert api.search_courts(0) is payload
 
 
-@pytest.mark.parametrize("defect", [None, "id", "text", "timeout", "query"])
+@pytest.mark.parametrize("defect", [None, "id", "text", "empty_text", "blank_text", "timeout", "query"])
 def test_search_fetches_complete_judgments(monkeypatch, defect):
     """Fetch full sources using one session and reject partial or mismatched pages.
 
@@ -254,6 +254,10 @@ def test_search_fetches_complete_judgments(monkeypatch, defect):
         full["id"] = 43
     if defect == "text":
         full["textContent"] = None
+    if defect == "empty_text":
+        full["textContent"] = ""
+    if defect == "blank_text":
+        full["textContent"] = " \n\t"
     calls = []
     session = object()
 
@@ -289,3 +293,32 @@ def test_search_fetches_complete_judgments(monkeypatch, defect):
         assert result["searchItems"] == payload["items"]
     assert all(client is session and timeout == 12 for _, client, timeout in calls)
     assert len(calls) == (1 if defect == "query" else 2)
+
+
+@pytest.mark.parametrize("data, accepted", [
+    ({"id": 403892, "textContent": ""}, True),
+    ({"id": 403892, "textContent": " \n\t"}, True),
+    ({"id": 403892, "textContent": "Complete source."}, True),
+    ({"id": 403892, "textContent": None}, False),
+    ({"id": 403892}, False),
+    ({"id": 403893, "textContent": ""}, False),
+    ({"id": "403892", "textContent": ""}, False),
+    (None, False),
+])
+def test_detail_empty_text_opt_in_preserves_envelope_validation(monkeypatch, data, accepted):
+    """Allow empty string sources without accepting malformed envelopes or identities.
+
+    args:
+        monkeypatch: Controlled HTTP response replacement.
+        data: Complete judgment object or malformed boundary value.
+        accepted: Whether the empty-text opt-in should accept the response.
+    returns:
+        None.
+    """
+    payload = {"data": data, "links": [], "extra": {"preserved": True}}
+    monkeypatch.setattr(api, "fetch_json", lambda *args, **kwargs: payload)
+    if accepted:
+        assert api.fetch_judgment(403892, allow_empty_text=True) is payload
+    else:
+        with pytest.raises(ValueError, match="Invalid full judgment response: 403892"):
+            api.fetch_judgment(403892, allow_empty_text=True)
