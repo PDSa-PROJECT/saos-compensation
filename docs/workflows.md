@@ -54,6 +54,27 @@ Both workflows use `saos_dataset` for query construction (`acquisition.settings.
 
 The local artifact store and exact-version handoffs were verified across all three decorated pipelines with fake API/model responses. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
 
+## Run stages in the browser
+
+`notebooks/run_pipeline.py` launches the existing pipelines through three separate submitted forms. From the project root on macOS:
+
+```bash
+uv sync --locked --group exploration --extra pytorch-macos
+uv run --no-sync --env-file .env marimo run notebooks/run_pipeline.py
+```
+
+The ignored root `.env` can contain `ZENML_CONFIG_PATH=tmp/zenml/config` plus the desired runtime overrides from `.env.example`. Use the same ZenML configuration as previous runs to select their artifacts. `--env-file` loads it before ZenML imports; an existing process environment takes precedence. If configuration is already supplied through the shell, omit `--env-file`. Select a different ZenML stack/store before starting the app; output directories are managed by that stack.
+
+1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
+2. After successful publication, the target form receives the exact collection artifact UUID. Choose a processing configuration directory and row controls, then click **Find targets**.
+3. The feature form receives the exact target artifact UUID and the preceding configuration directory. Adjust its settings if needed and click **Extract features**.
+
+You may instead paste an existing exact artifact UUID into either extraction form without running earlier stages. Configuration directories must contain `process.yaml`, `basal.yaml`, `features.yaml` and `targets.yaml`; YAML values and runtime overrides are resolved by the existing loaders. Extraction forms initially limit work to ten rows; clear the limit to process all input rows. Collection initially caps fetched records at four. Failed submissions display the error and do not offer a successful output handoff.
+
+Each completed stage displays its run name/ID, artifact-version UUID, output directory, filename (`data.parquet`) and complete Parquet path. Paste that path into the exploration notebook. This runner selects managed artifacts rather than importing arbitrary local files or choosing custom output filenames.
+
+Opening the app and editing controls do not run a pipeline. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
+
 ## Explore local Parquet in the browser
 
 From the repository root, sync the optional dependencies separately. Use `edit` to change cells and save the notebook's Python source, or `run` to use the app without a code editor:
