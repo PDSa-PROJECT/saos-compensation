@@ -60,10 +60,10 @@ The local artifact store and exact-version handoffs were verified across all thr
 
 ```bash
 uv sync --locked --group exploration --extra pytorch-macos
-uv run --no-sync --env-file .env marimo run notebooks/run_pipeline.py
+uv run --no-sync marimo run notebooks/run_pipeline.py
 ```
 
-The ignored root `.env` can contain `ZENML_CONFIG_PATH=tmp/zenml/config` plus the desired runtime overrides from `.env.example`. Use the same ZenML configuration as previous runs to select their artifacts. `--env-file` loads it before ZenML imports; an existing process environment takes precedence. If configuration is already supplied through the shell, omit `--env-file`. Select a different ZenML stack/store before starting the app; output directories are managed by that stack.
+ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. The active ZenML stack manages output directories. Optional model/runtime overrides can still be supplied through the application's existing settings loader as described in `.env.example`.
 
 1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
 2. After successful publication, the target form receives the exact collection artifact UUID. Choose a processing configuration directory and row controls, then click **Find targets**.
