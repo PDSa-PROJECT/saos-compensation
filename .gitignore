@@ -55,10 +55,11 @@ Thumbs.db
 /data/*
 !/data/.gitkeep
 
-# Keep the exploration source and ignore local notebooks and outputs.
+# Keep the workflow notebook sources and ignore local notebooks and outputs.
 /notebooks/*
 !/notebooks/.gitkeep
 !/notebooks/explore_dataset.py
+!/notebooks/run_pipeline.py
 
 # Keep model caches local, including package markers.
 /basal_weights/*
