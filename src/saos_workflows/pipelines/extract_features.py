@@ -107,10 +107,7 @@ def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None,
     result = asyncio.run(extract_with_worker(read_artifact(cases)[:options.max_rows], config))
     if options.drop_rejected:
         result = [row for row in result if row["eligible"] is True]
-    return write_artifact(result, stage="extract_features", parameters={
-        "config_dir": config_dir or "configs/dataset/processing",
-        **options.model_dump(),
-    }, config=config)
+    return write_artifact(result, stage="extract_features", parameters=options.model_dump(), config=config)
 
 
 @pipeline

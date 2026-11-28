@@ -83,7 +83,7 @@ def test_extraction_limits_before_work_and_filters_afterward(monkeypatch, stage,
     assert processed == prefix
     assert [row["saos_id"] for row in published["rows"]] == expected
     assert published["parameters"] == {
-        "config_dir": "configs/dataset/processing", "max_rows": max_rows, "drop_rejected": drop_rejected,
+        "max_rows": max_rows, "drop_rejected": drop_rejected,
     }
     assert source == original
     assert result.uri == "output"

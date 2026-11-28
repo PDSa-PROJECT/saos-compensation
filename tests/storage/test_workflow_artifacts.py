@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import nullcontext
 from importlib import import_module
 import json
+import subprocess
 from uuid import uuid4
 
 import pytest
@@ -98,6 +99,7 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
     monkeypatch.setenv("EMBEDDING_BATCH_SIZE", "7")
     monkeypatch.setenv("PROCESSING_DEBUG", "true")
     monkeypatch.setenv("UNRELATED_API_TOKEN", "must-not-be-saved")
+    monkeypatch.setenv("DOCKER_IMAGE_TAG", "saos-processing:test")
 
     async def extracted_rows(*args):
         """Return controlled rows without invoking inference.
@@ -118,24 +120,32 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
         }
         monkeypatch.setattr(module, "collect_case_rows", lambda *args: [])
         reference = module.collect_cases_step.entrypoint(**parameters)
+        parameters.pop("timeout")
     else:
         config = load_config()
         config["unrelated_secret"] = "must-not-be-saved"
+        config["paths"] = {key: "/local-only-cache" for key in config["paths"]}
+        config["processing"]["input_path"] = "/local-only-input"
+        config["processing"]["output_path"] = "/local-only-output"
         monkeypatch.setattr(module, "load_config", lambda directory: config)
         monkeypatch.setattr(module, "read_artifact", lambda artifact: [])
         helper = "find_target_rows" if stage == "find_targets" else "extract_with_worker"
         monkeypatch.setattr(module, helper, extracted_rows)
-        parameters = {"config_dir": "configs/dataset/processing", "max_rows": None, "drop_rejected": False}
-        reference = getattr(module, f"{stage}_step").entrypoint(ParquetArtifact("unused"))
+        parameters = {"max_rows": None, "drop_rejected": False}
+        reference = getattr(module, f"{stage}_step").entrypoint(
+            ParquetArtifact("unused"), config_dir="/local-only-config",
+        )
 
     schema = pq.read_schema(reference.uri)
     provenance = json.loads(schema.metadata[b"saos.provenance"])
     assert schema.equals(SCHEMA, check_metadata=False)
     assert read_rows(reference.uri) == []
-    assert provenance["metadata_version"] == 1
+    assert provenance["metadata_version"] == 2
+    assert provenance["implementation"] == {"docker_image_tag": "saos-processing:test"}
     assert provenance["stage"] == stage
     assert provenance["parameters"] == parameters
     assert "must-not-be-saved" not in json.dumps(provenance)
+    assert "/local-only" not in json.dumps(provenance)
     if stage == "collect_cases":
         assert provenance["upstream_artifact_ids"] == {}
         assert provenance["extraction_settings"] is None
@@ -148,3 +158,97 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
         assert settings["target_patterns"] == config["target_patterns"]
         assert "paths" not in settings
         assert "input_path" not in settings["processing"]
+        assert settings["processing"] == {"debug": True}
+        expected = {key: value for key, value in config.items()
+                    if key not in {"paths", "processing", "unrelated_secret"}}
+        assert settings == {**expected, "processing": {"debug": True}}
+
+
+def test_execution_identity_prefers_supplied_image_tag(tmp_path, monkeypatch):
+    """Prefer the runtime image tag without invoking Git inside a container.
+
+    args:
+        tmp_path: Isolated dotenv directory.
+        monkeypatch: Controlled environment and forbidden Git call.
+    returns:
+        None.
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("DOCKER_IMAGE_TAG=saos:dotenv\n")
+    monkeypatch.setenv("DOCKER_IMAGE_TAG", "saos:runtime")
+
+    def unexpected_git(*args, **kwargs):
+        """Reject unnecessary Git discovery when an image identity is available.
+
+        args:
+            args: Unexpected subprocess arguments.
+            kwargs: Unexpected subprocess options.
+        returns:
+            None; fails the test.
+        """
+        pytest.fail("Git must not be called when an image tag is provided")
+
+    monkeypatch.setattr(artifacts.subprocess, "run", unexpected_git)
+    assert artifacts.execution_identity() == {"docker_image_tag": "saos:runtime"}
+    monkeypatch.delenv("DOCKER_IMAGE_TAG")
+    assert artifacts.execution_identity() == {"docker_image_tag": "saos:dotenv"}
+
+
+def test_execution_identity_falls_back_to_full_commit(tmp_path, monkeypatch):
+    """Record the checkout SHA without embedding its filesystem location.
+
+    args:
+        tmp_path: Directory without dotenv overrides.
+        monkeypatch: Controlled environment and Git response.
+    returns:
+        None.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DOCKER_IMAGE_TAG", raising=False)
+    sha = "a" * 40
+
+    def git_run(command, **kwargs):
+        """Verify bounded read-only Git discovery and return a full SHA.
+
+        args:
+            command: Git command to execute.
+            kwargs: Subprocess execution options.
+        returns:
+            Successful Git response.
+        """
+        assert command == ["git", "rev-parse", "--verify", "HEAD"]
+        assert kwargs == {"check": True, "capture_output": True, "text": True, "timeout": 10}
+        return subprocess.CompletedProcess(command, 0, stdout=sha + "\n")
+
+    monkeypatch.setattr(artifacts.subprocess, "run", git_run)
+    assert artifacts.execution_identity() == {"git_commit_sha": sha}
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError(), subprocess.CalledProcessError(128, "git")])
+def test_missing_execution_identity_is_explicit(tmp_path, monkeypatch, error):
+    """Reject unavailable code identity instead of publishing misleading provenance.
+
+    args:
+        tmp_path: Directory without dotenv overrides.
+        monkeypatch: Controlled environment and Git failure.
+        error: Missing Git executable or checkout failure.
+    returns:
+        None.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DOCKER_IMAGE_TAG", raising=False)
+
+    def fail(*args, **kwargs):
+        """Simulate unavailable Git identity.
+
+        args:
+            args: Unused command arguments.
+            kwargs: Unused subprocess options.
+        returns:
+            None; raises the controlled failure.
+        """
+        raise error
+
+    monkeypatch.setattr(artifacts.subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="Cannot identify execution code"):
+        artifacts.execution_identity()

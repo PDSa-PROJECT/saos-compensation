@@ -63,10 +63,7 @@ def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None,
     if options.drop_rejected:
         rows = [row for row in rows
                 if row["selection_status"] == "selected" and row["target_total_pln"] is not None]
-    return write_artifact(rows, stage="find_targets", parameters={
-        "config_dir": config_dir or "configs/dataset/processing",
-        **options.model_dump(),
-    }, config=config)
+    return write_artifact(rows, stage="find_targets", parameters=options.model_dump(), config=config)
 
 
 @pipeline

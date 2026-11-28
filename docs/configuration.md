@@ -59,3 +59,5 @@ The default configuration selects `mps` in **both** `configs/dataset/processing/
 ## Settings validation
 
 Precedence: explicit CLI → process environment → working-directory `.env` → YAML → runtime defaults. See [`.env.example`](../.env.example). Acquisition and processing have independent runtime keys. Model/device overrides apply only to processing. A changed `EMBEDDING_MODEL` requires `EMBEDDING_REVISION`. Domain schemas retain strict explicit-input validation.
+
+Workflow row controls and optional execution identity are validated in `saos_workflows/settings.py`. `DOCKER_IMAGE_TAG` identifies a container image in Parquet provenance; it uses process environment before optional `.env`. Without it, workflow outputs record the current Git HEAD SHA. This does not change model selection or require a local environment file.

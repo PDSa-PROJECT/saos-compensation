@@ -142,7 +142,7 @@ def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
         rows = [row for row in rows if row["selection_status"] == "selected"]
     return write_artifact(rows, stage="collect_cases", parameters={
         "start_date": start_date, "end_date": end_date, "phrases": phrases,
-        "selected_phrases": selected_phrases, "max_records": max_records, "timeout": timeout,
+        "selected_phrases": selected_phrases, "max_records": max_records,
         "drop_rejected": options.drop_rejected,
     })
 
