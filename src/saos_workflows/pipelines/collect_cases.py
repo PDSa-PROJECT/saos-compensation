@@ -135,7 +135,10 @@ def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
         Parquet reference published through the configured artifact store.
     """
     rows = collect_case_rows(start_date, end_date, phrases, selected_phrases, max_records, timeout)
-    return write_artifact(rows)
+    return write_artifact(rows, stage="collect_cases", parameters={
+        "start_date": start_date, "end_date": end_date, "phrases": phrases,
+        "selected_phrases": selected_phrases, "max_records": max_records, "timeout": timeout,
+    })
 
 
 @pipeline

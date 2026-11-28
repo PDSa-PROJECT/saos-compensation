@@ -54,7 +54,9 @@ def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None) -> 
     """
     config = load_config(config_dir)
     rows = asyncio.run(find_target_rows(read_artifact(cases), config))
-    return write_artifact(rows)
+    return write_artifact(rows, stage="find_targets", parameters={
+        "config_dir": config_dir or "configs/dataset/processing",
+    }, config=config)
 
 
 @pipeline

@@ -19,12 +19,13 @@ SCHEMA = pa.schema([
 ])
 
 
-def write_rows(path, rows):
+def write_rows(path, rows, *, metadata=None):
     """Write complete source-backed rows to a new local Parquet file.
 
     args:
         path: New version's local Parquet path.
         rows: Stage rows using the shared column names.
+        metadata: Optional JSON-compatible run provenance stored in the footer.
 
     returns:
         None.
@@ -42,8 +43,15 @@ def write_rows(path, rows):
         if (not isinstance(source, dict) or not isinstance(source.get("data"), dict)
                 or type(source["data"].get("id")) is not int or source["data"]["id"] != identifier):
             raise ValueError("Judgment row does not match its complete source response")
+    schema = SCHEMA
+    if metadata is not None:
+        schema = schema.with_metadata({
+            b"saos.provenance": json.dumps(
+                metadata, ensure_ascii=False, allow_nan=False, sort_keys=True
+            ).encode("utf-8")
+        })
     with open(path, "xb") as output:
-        pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), output)
+        pq.write_table(pa.Table.from_pylist(rows, schema=schema), output)
 
 
 def read_rows(path):

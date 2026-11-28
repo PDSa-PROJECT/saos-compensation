@@ -48,18 +48,43 @@ class ParquetMaterializer(BaseMaterializer):
         return ParquetArtifact(uri)
 
 
-def write_artifact(rows):
+def write_artifact(rows, *, stage, parameters, config=None):
     """Stage validated rows until ZenML publishes the step output.
 
     args:
         rows: Judgment rows using the shared dataset schema.
+        stage: Pipeline stage responsible for these rows.
+        parameters: Explicit stage parameters, including their effective defaults.
+        config: Effective extraction settings, when the stage performs extraction.
     returns:
         Reference to a staging file cleaned up after step execution.
     """
-    materializer = get_step_context().get_output_materializer()
+    context = get_step_context()
+    metadata = {
+        "metadata_version": 1,
+        "stage": stage,
+        "parameters": parameters,
+        "upstream_artifact_ids": {
+            name: [str(version.id) for version in versions]
+            for name, versions in context.inputs.items()
+        },
+        "extraction_settings": None,
+    }
+    if config is not None:
+        metadata["extraction_settings"] = {
+            key: config[key] for key in (
+                "version", "embedding", "target_patterns", "target_fields",
+                "system_one", "fields", "metadata_fields", "questions",
+                "chunk_characters", "context_characters", "language",
+            )
+        }
+        metadata["extraction_settings"]["processing"] = {
+            key: config["processing"][key] for key in ("debug", "timeout")
+        }
+    materializer = context.get_output_materializer()
     with materializer.get_temporary_directory(delete_at_exit=False) as directory:
         path = directory + "/data.parquet"
-        write_rows(path, rows)
+        write_rows(path, rows, metadata=metadata)
         return ParquetArtifact(path)
 
 

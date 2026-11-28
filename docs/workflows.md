@@ -10,6 +10,20 @@ Each step stages validated Parquet temporarily, then its `ParquetMaterializer` p
 
 The shared row layout retains complete source JSON, selection status/reason, exact decimal PLN target, target context, feature evidence/reviews and eligibility. Target/feature details remain JSON columns. No extra legacy case files are created, and no implicit latest artifact is selected.
 
+Each new Parquet file also stores UTF-8 JSON under the footer key `saos.provenance`, with `metadata_version: 1`. It records the producing stage, its parameters (including defaults), and exact upstream artifact-version IDs from ZenML's step inputs. Collection records date bounds, phrases/subset, cap and timeout. Target/features snapshot the effective extraction configuration after YAML and runtime overrides: extractor version, model identities/revisions and device settings, target patterns, feature questions, review prompts/thresholds, batching and processing debug/timeout. This is the configured extraction snapshot; it does not imply every configured model ran in that stage. Cache/dataset paths and unrelated environment values are excluded. The full `.env` is never serialized.
+
+Provenance describes the current stage; upstream settings remain in the referenced upstream files rather than being copied recursively. Existing files without this metadata remain readable and are not rewritten. The ten-column row schema is unchanged, so the exploration notebook remains compatible. Read provenance without loading judgment rows:
+
+```python
+import json
+import pyarrow.parquet as pq
+
+metadata = pq.read_schema("/path/to/data.parquet").metadata or {}
+raw = metadata.get(b"saos.provenance")
+provenance = json.loads(raw) if raw is not None else None
+print(provenance)
+```
+
 ```python
 run = collect_cases(start_date="2020-01-01", end_date="2020-12-31",
                     phrases=["zadośćuczynienie"], max_records=4)

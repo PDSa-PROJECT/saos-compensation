@@ -99,7 +99,9 @@ def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None)
     """
     config = load_config(config_dir)
     result = asyncio.run(extract_with_worker(read_artifact(cases), config))
-    return write_artifact(result)
+    return write_artifact(result, stage="extract_features", parameters={
+        "config_dir": config_dir or "configs/dataset/processing",
+    }, config=config)
 
 
 @pipeline
