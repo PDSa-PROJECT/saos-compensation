@@ -175,7 +175,7 @@ def search_judgments_page(params, directory=None, session=None, timeout=30):
     return result
 
 
-def fetch_judgment(identifier, directory=None, session=None, timeout=30):
+def fetch_judgment(identifier, directory=None, session=None, timeout=30, *, allow_empty_text=False):
     """Fetch a complete judgment and validate its identity and source text.
 
     args:
@@ -183,6 +183,7 @@ def fetch_judgment(identifier, directory=None, session=None, timeout=30):
         directory: Optional destination for original response bytes.
         session: Reusable HTTP session, when supplied.
         timeout: Connection/read timeout in seconds.
+        allow_empty_text: Let a caller record empty source text as a rejected case.
 
     returns:
         Complete detail response, retaining its envelope and unknown fields.
@@ -194,7 +195,7 @@ def fetch_judgment(identifier, directory=None, session=None, timeout=30):
         or type(data.get("id")) is not int
         or data["id"] != identifier
         or not isinstance(data.get("textContent"), str)
-        or not data["textContent"].strip()
+        or (not allow_empty_text and not data["textContent"].strip())
     ):
         raise ValueError(f"Invalid full judgment response: {identifier}")
     return detail
