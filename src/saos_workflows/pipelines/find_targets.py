@@ -4,6 +4,7 @@ import asyncio
 import json
 from decimal import Decimal
 
+from pydantic import StrictBool
 from zenml import pipeline, step
 from zenml.client import Client
 
@@ -12,6 +13,7 @@ from saos_dataset.extraction.quality import target_rejection_reason
 from saos_dataset.extraction.targets.amounts import extract_award
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
+from saos_workflows.settings import RowLimit, RowSelectionSettings
 
 
 async def find_target_rows(rows, config, *, extractor=None):
@@ -43,30 +45,42 @@ async def find_target_rows(rows, config, *, extractor=None):
 
 
 @step(enable_cache=False, output_materializers=ParquetMaterializer)
-def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None) -> ParquetArtifact:
+def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None,
+                      max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Enrich an explicitly selected managed Parquet artifact with targets.
 
     args:
         cases: Explicitly selected collection artifact.
         config_dir: Optional existing processing YAML directory.
+        max_rows: First input rows to process in stored order, or None for all.
+        drop_rejected: Retain only selected rows with confirmed targets, including zero.
     returns:
         Parquet reference published through the configured artifact store.
     """
+    options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
-    rows = asyncio.run(find_target_rows(read_artifact(cases), config))
+    rows = asyncio.run(find_target_rows(read_artifact(cases)[:options.max_rows], config))
+    if options.drop_rejected:
+        rows = [row for row in rows
+                if row["selection_status"] == "selected" and row["target_total_pln"] is not None]
     return write_artifact(rows, stage="find_targets", parameters={
         "config_dir": config_dir or "configs/dataset/processing",
+        **options.model_dump(),
     }, config=config)
 
 
 @pipeline
-def find_targets(artifact_id: str, config_dir: str | None = None) -> ParquetArtifact:
+def find_targets(artifact_id: str, config_dir: str | None = None,
+                 max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Run target extraction independently on one selected artifact version.
 
     args:
         artifact_id: Exact collection artifact-version UUID, never implicit latest.
         config_dir: Optional existing processing YAML directory.
+        max_rows: Positive input row limit applied before extraction, or None for all.
+        drop_rejected: Omit unsuccessful rows after processing the chosen input prefix.
     returns:
         Published target-enriched artifact output.
     """
-    return find_targets_step(cases=Client().get_artifact_version(artifact_id), config_dir=config_dir)
+    return find_targets_step(cases=Client().get_artifact_version(artifact_id), config_dir=config_dir,
+                             max_rows=max_rows, drop_rejected=drop_rejected)

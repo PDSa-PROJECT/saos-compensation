@@ -114,6 +114,7 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
             "start_date": "2020-01-01", "end_date": "2020-12-31",
             "phrases": ["zadośćuczynienie", "odszkodowanie"],
             "selected_phrases": ["zadośćuczynienie"], "max_records": 4, "timeout": 12.0,
+            "drop_rejected": False,
         }
         monkeypatch.setattr(module, "collect_case_rows", lambda *args: [])
         reference = module.collect_cases_step.entrypoint(**parameters)
@@ -124,7 +125,7 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
         monkeypatch.setattr(module, "read_artifact", lambda artifact: [])
         helper = "find_target_rows" if stage == "find_targets" else "extract_with_worker"
         monkeypatch.setattr(module, helper, extracted_rows)
-        parameters = {"config_dir": "configs/dataset/processing"}
+        parameters = {"config_dir": "configs/dataset/processing", "max_rows": None, "drop_rejected": False}
         reference = getattr(module, f"{stage}_step").entrypoint(ParquetArtifact("unused"))
 
     schema = pq.read_schema(reference.uri)

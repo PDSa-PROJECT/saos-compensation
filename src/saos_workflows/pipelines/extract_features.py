@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 
+from pydantic import StrictBool
 from zenml import pipeline, step
 from zenml.client import Client
 
@@ -16,6 +17,7 @@ from saos_dataset.processing.localities import load_locality_context
 from saos_dataset.processing.pipeline import check_device
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
+from saos_workflows.settings import RowLimit, RowSelectionSettings
 
 
 async def extract_feature_rows(rows, config, server, *, localities=None, extractor=None):
@@ -88,30 +90,41 @@ async def extract_with_worker(rows, config):
 
 
 @step(enable_cache=False, output_materializers=ParquetMaterializer)
-def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None) -> ParquetArtifact:
+def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None,
+                          max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Publish predictors and admission decisions as managed Parquet.
 
     args:
         cases: Explicitly selected target-enriched artifact.
         config_dir: Optional existing processing YAML directory.
+        max_rows: First input rows to process in stored order, or None for all.
+        drop_rejected: Retain only eligible rows, including under debug.
     returns:
         Parquet reference published through the configured artifact store.
     """
+    options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
-    result = asyncio.run(extract_with_worker(read_artifact(cases), config))
+    result = asyncio.run(extract_with_worker(read_artifact(cases)[:options.max_rows], config))
+    if options.drop_rejected:
+        result = [row for row in result if row["eligible"] is True]
     return write_artifact(result, stage="extract_features", parameters={
         "config_dir": config_dir or "configs/dataset/processing",
+        **options.model_dump(),
     }, config=config)
 
 
 @pipeline
-def extract_features(artifact_id: str, config_dir: str | None = None) -> ParquetArtifact:
+def extract_features(artifact_id: str, config_dir: str | None = None,
+                     max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Track source-grounded feature extraction and admission.
 
     args:
         artifact_id: Exact target artifact-version UUID, never implicit latest.
         config_dir: Optional existing processing YAML directory.
+        max_rows: Positive input row limit applied before worker startup, or None for all.
+        drop_rejected: Omit ineligible rows after processing the chosen input prefix.
     returns:
         Published feature-enriched artifact output.
     """
-    return extract_features_step(cases=Client().get_artifact_version(artifact_id), config_dir=config_dir)
+    return extract_features_step(cases=Client().get_artifact_version(artifact_id), config_dir=config_dir,
+                                 max_rows=max_rows, drop_rejected=drop_rejected)

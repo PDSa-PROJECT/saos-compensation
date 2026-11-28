@@ -4,7 +4,7 @@ import json
 from datetime import date
 from typing import Annotated
 
-from pydantic import ConfigDict, Field, validate_call
+from pydantic import ConfigDict, Field, StrictBool, validate_call
 from zenml import pipeline, step
 
 from saos_dataset.acquisition.settings import search_query
@@ -13,6 +13,7 @@ from saos_dataset.processing.source import read_divisions, select_judgment
 from saos_dataset.settings import FiniteNumber, NonblankString
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, write_artifact
+from saos_workflows.settings import RowSelectionSettings
 
 
 @validate_call(config=ConfigDict(strict=True, arbitrary_types_allowed=True))
@@ -120,7 +121,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
 @step(enable_cache=False, output_materializers=ParquetMaterializer)
 def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
                        selected_phrases: list[str] | None = None, max_records: int = 0,
-                       timeout: float = 30.0) -> ParquetArtifact:
+                       timeout: float = 30.0, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Collect cases and publish a managed plain Parquet artifact.
 
     args:
@@ -130,21 +131,26 @@ def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
         selected_phrases: Subset to search, or None for all phrases.
         max_records: Unique detail cap, with zero meaning unlimited.
         timeout: Per-request HTTP timeout in seconds.
+        drop_rejected: Omit filtered/rejected rows after the acquisition cap is applied.
 
     returns:
         Parquet reference published through the configured artifact store.
     """
+    options = RowSelectionSettings(drop_rejected=drop_rejected)
     rows = collect_case_rows(start_date, end_date, phrases, selected_phrases, max_records, timeout)
+    if options.drop_rejected:
+        rows = [row for row in rows if row["selection_status"] == "selected"]
     return write_artifact(rows, stage="collect_cases", parameters={
         "start_date": start_date, "end_date": end_date, "phrases": phrases,
         "selected_phrases": selected_phrases, "max_records": max_records, "timeout": timeout,
+        "drop_rejected": options.drop_rejected,
     })
 
 
 @pipeline
 def collect_cases(start_date: str, end_date: str, phrases: list[str],
                   selected_phrases: list[str] | None = None, max_records: int = 0,
-                  timeout: float = 30.0) -> ParquetArtifact:
+                  timeout: float = 30.0, drop_rejected: StrictBool = False) -> ParquetArtifact:
     """Track collection and publish its Parquet through the active stack.
 
     args:
@@ -154,10 +160,11 @@ def collect_cases(start_date: str, end_date: str, phrases: list[str],
         selected_phrases: Subset to search, or None for all phrases.
         max_records: Unique detail cap, with zero meaning unlimited.
         timeout: Per-request HTTP timeout in seconds.
+        drop_rejected: Omit filtered/rejected rows without fetching replacements.
 
     returns:
         Published collection artifact output.
     """
     return collect_cases_step(start_date=start_date, end_date=end_date, phrases=phrases,
                                selected_phrases=selected_phrases,
-                              max_records=max_records, timeout=timeout)
+                              max_records=max_records, timeout=timeout, drop_rejected=drop_rejected)

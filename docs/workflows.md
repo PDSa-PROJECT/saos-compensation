@@ -2,9 +2,13 @@
 
 `saos_workflows.pipelines` contains three independent ZenML pipelines: `collect_cases`, `find_targets` and `extract_features`. Each module owns its step and stage-specific helpers; there is no operations layer. Shared dataset logic, row schema, validation and serialization stay in `saos_dataset`. `saos_workflows.artifacts` bridges plain Parquet files to ZenML's configured artifact store without introducing separate local/S3 storage classes. Run the pipelines separately and explicitly select an upstream artifact version. Legacy commands, JSON files and checkpoints remain unchanged.
 
-- `collect_cases(start_date, end_date, phrases, selected_phrases=None, max_records=0, timeout=30.0)` searches SAOS with one shared timed session, fetches unique full judgments up to a positive cap (0 means unlimited), joins court metadata and retains selected, filtered and rejected IDs. It does not run a model.
-- `find_targets(artifact_id, config_dir=None)` selects the exact collection artifact-version UUID and runs existing embedding-based amount logic on selected cases only. Unconfirmed amounts remain null. It does not load Basal.
-- `extract_features(artifact_id, config_dir=None)` selects the exact target artifact-version UUID, consumes its target context without rerunning matching and applies existing predictor/admission rules. Rejected/skipped rows remain present. Model/locality loading occurs only when needed.
+- `collect_cases(start_date, end_date, phrases, selected_phrases=None, max_records=0, timeout=30.0, drop_rejected=False)` searches SAOS with one shared timed session, fetches unique full judgments up to a positive cap (0 means unlimited), joins court metadata and retains selected, filtered and rejected IDs by default. It does not run a model.
+- `find_targets(artifact_id, config_dir=None, max_rows=None, drop_rejected=False)` selects the exact collection artifact-version UUID and runs existing embedding-based amount logic on selected cases only. Unconfirmed amounts remain null. It does not load Basal.
+- `extract_features(artifact_id, config_dir=None, max_rows=None, drop_rejected=False)` selects the exact target artifact-version UUID, consumes its target context without rerunning matching and applies existing predictor/admission rules. Rejected/skipped rows remain present by default. Model/locality loading occurs only when needed.
+
+`max_rows` is a positive integer or `None` (all rows). Target/features first take the first N input rows in stored file order, then process them, then optionally drop unsuccessful rows. Rows beyond that prefix are not included in the output. This limits extraction work, not input-file loading: the current reader still loads and validates the complete Parquet table. A limit larger than the dataset processes all its rows; an empty input or fully dropped prefix produces an empty table with the same schema.
+
+With `drop_rejected=True`, collection keeps only `selection_status="selected"`; targets keep selected rows with a confirmed amount (including zero); features keep only `eligible=true`, even under debug. Collection's `max_records` still counts unique fetched details before dropping; no stage fetches or processes replacements to reach N successful rows. Both options are saved in footer provenance where applicable. Defaults preserve all rows, and every run publishes a new artifact without changing its input.
 
 Each step stages validated Parquet temporarily, then its `ParquetMaterializer` publishes the file as `data.parquet` using ZenML's `fileio.copy` with overwrite disabled. ZenML cleans staging files after step execution. Loading an artifact returns `ParquetArtifact(uri)` without reading the table. Stage execution reads the chosen input directly through an artifact-store stream, without a second temporary file; it currently processes rows in memory. PyArrow handles Parquet encoding/decoding; the core module retains only the judgment schema and validated row read/write functions. The same ZenML transport supports local and S3 storage, selected by stack configuration. S3 requires ZenML's optional S3 integration and credentials; no bucket is provisioned by pipeline code. Direct Polars S3 scans need their own runtime authentication.
 
@@ -30,6 +34,14 @@ run = collect_cases(start_date="2020-01-01", end_date="2020-12-31",
 version = run.steps["collect_cases_step"].outputs["output"][0]
 reference = version.load()  # URI only; suitable for a later lazy scan
 target_run = find_targets(artifact_id=str(version.id))
+```
+
+For a bounded extraction experiment:
+
+```python
+target_run = find_targets(artifact_id=str(version.id), max_rows=10, drop_rejected=True)
+targets = target_run.steps["find_targets_step"].outputs["output"][0]
+feature_run = extract_features(artifact_id=str(targets.id), max_rows=10, drop_rejected=True)
 ```
 
 Relative `config_dir`, cache paths and `.env` use the process working directory; managed output locations come from ZenML. No pipeline discovers a repository root from source. Processing `config["paths"]` supplies `MODEL_CACHE_PATH`, `ENCODER_CACHE_PATH` and `LOCALITIES_PATH` (defaults: `basal_weights`, `embedding_weights`, `tmp/gugik`).
