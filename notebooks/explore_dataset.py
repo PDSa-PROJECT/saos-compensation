@@ -146,7 +146,7 @@ def _(dataset_files, mo):
             ["Any", "Eligible", "Ineligible", "Not evaluated"], value="Any", label="Eligibility"
         ),
         "amount": mo.ui.dropdown(
-            ["Any", "Missing", "Zero", "Positive"], value="Any", label="Target amount (PLN)"
+            ["Any", "Found", "Not found", "Zero", "Positive"], value="Any", label="Target amount (PLN)"
         ),
         "reason": mo.ui.text(label="Rejection reason contains (case-sensitive)"),
         "page": mo.ui.number(start=1, step=1, value=1, label="Page (filtered rows)"),
@@ -282,7 +282,8 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
             }[filters["eligibility"]])
         if filters["amount"] != "Any":
             rows = rows.filter({
-                "Missing": amount.is_null(), "Zero": amount.eq(0), "Positive": amount.gt(0),
+                "Found": amount.is_not_null(), "Not found": amount.is_null(),
+                "Zero": amount.eq(0), "Positive": amount.gt(0),
             }[filters["amount"]])
         if reason := filters["reason"].strip():
             rows = rows.filter(pl.col("rejection_reason").str.contains(reason, literal=True))
@@ -505,7 +506,10 @@ def _(get_judgment_id, initial_judgment_id, mo, navigation_ids, set_judgment_id)
     mo.vstack([
         mo.md("## Inspect one judgment\nSelect a row above or enter an ID. "
               "**Previous judgment** and **Next judgment** open adjacent filtered records immediately, across table pages."),
-        mo.hstack([previous_judgment, judgment, next_judgment], align="end", justify="start", wrap=True),
+        mo.hstack([
+            judgment,
+            mo.vstack([previous_judgment, next_judgment], align="end"),
+        ], align="end", justify="space-between", wrap=False),
         mo.md(f"Judgment {_position + 1} of {len(navigation_ids)} matching records."
               if _position is not None else "This ID is outside the current filters, or no records match."),
     ])
