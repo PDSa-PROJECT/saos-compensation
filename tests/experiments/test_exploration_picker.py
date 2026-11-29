@@ -106,6 +106,17 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
     assert sample["selected_record_json"][0] == rows[0]["selected_record_json"]
     assert sample["target_json"][4] == ""
     assert definitions["judgment"].value is None
+    assert definitions["get_judgment_id"]() is None
+    assert definitions["navigation_ids"] == [str(identifier) for identifier in range(1, 52)]
+    for navigation_filters, expected in [
+        ({"page": 2}, definitions["navigation_ids"]),
+        ({"amount": "Zero"}, ["3"]),
+        ({"reason": "absent reason"}, []),
+    ]:
+        identifiers = definitions["overview_queries"](
+            definitions["dataset"], {**filters, **navigation_filters},
+        )[4].collect()["saos_id"].to_list()
+        assert identifiers == expected
     assert definitions["dataset"].limit(1).collect()["source_json"][0] == rows[0]["source_json"]
     next_page = definitions["overview_queries"](definitions["dataset"], {**filters, "page": 2})[3].collect()
     assert next_page["saos_id"].to_list() == ["51"]
