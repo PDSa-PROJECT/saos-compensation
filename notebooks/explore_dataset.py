@@ -148,6 +148,9 @@ def _(dataset_files, mo):
         "amount": mo.ui.dropdown(
             ["Any", "Found", "Not found", "Zero", "Positive"], value="Any", label="Target amount (PLN)"
         ),
+        "target_match": mo.ui.dropdown(
+            ["Any", "Found", "Not found"], value="Any", label="Target fragment (target_json)"
+        ),
         "reason": mo.ui.text(label="Rejection reason contains (case-sensitive)"),
         "page": mo.ui.number(start=1, step=1, value=1, label="Page (filtered rows)"),
         "page_size": mo.ui.number(start=1, step=1, value=50, label="Rows per page"),
@@ -272,6 +275,12 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
         rows = dataset
         eligible = pl.col("eligible")
         amount = pl.col("target_total_pln")
+        target_match = (
+            pl.col("target_json").str.json_path_match("$.target_matches.judgment").is_not_null()
+            | pl.col("target_json").str.json_path_match("$.target_matches.judgment-denial").is_not_null()
+        )
+        if filters.get("target_match", "Any") != "Any":
+            rows = rows.filter(target_match if filters["target_match"] == "Found" else ~target_match)
         if filters["selection"] != "Any":
             rows = rows.filter(pl.col("selection_status") == filters["selection"])
         if filters["eligibility"] != "Any":
@@ -292,9 +301,7 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
             pl.len().alias("judgments"),
             amount.is_null().sum().alias("missing_targets"),
             amount.eq(0).sum().alias("zero_targets"),
-            (pl.col("target_json").str.json_path_match("$.target_matches.judgment").is_not_null()
-             | pl.col("target_json").str.json_path_match("$.target_matches.judgment-denial").is_not_null()
-             ).sum().alias("matched_targets"),
+            target_match.sum().alias("matched_targets"),
             amount.is_not_null().sum().alias("amounts_present"),
         )
         outcomes = (

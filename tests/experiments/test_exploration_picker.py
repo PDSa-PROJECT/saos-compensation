@@ -112,6 +112,9 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
         ({"page": 2}, definitions["navigation_ids"]),
         ({"amount": "Zero"}, ["3"]),
         ({"amount": "Found"}, ["1", "3"]),
+        ({"target_match": "Found"}, ["1", "2", "3"]),
+        ({"target_match": "Not found"}, [str(identifier) for identifier in range(4, 52)]),
+        ({"target_match": "Found", "amount": "Not found"}, ["2"]),
         ({"amount": "Not found"}, [str(identifier) for identifier in range(1, 52) if identifier not in (1, 3)]),
         ({"reason": "absent reason"}, []),
     ]:
