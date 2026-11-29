@@ -1,12 +1,13 @@
 """Judgment row schema, validation and Parquet serialization."""
 
 import json
+import re
 from datetime import date
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-SCHEMA = pa.schema([
+PREVIOUS_SCHEMA = pa.schema([
     ("saos_id", pa.int64()),
     ("source_json", pa.large_string()),
     ("selected_record_json", pa.large_string()),
@@ -21,8 +22,98 @@ SCHEMA = pa.schema([
 
 LEGACY_SCHEMA = pa.schema([
     ("selection_reason" if field.name == "rejection_reason" else field.name, field.type)
-    for field in SCHEMA
+    for field in PREVIOUS_SCHEMA
 ])
+
+FULL_TEXT_SCHEMA = pa.schema([
+    ("saos_id", pa.int64()),
+    ("judgment_date", pa.string()),
+    ("selected_record_json", pa.large_string()),
+    ("judgment_text", pa.large_string()),
+    *[(field.name, field.type) for field in PREVIOUS_SCHEMA if field.name not in {
+        "saos_id", "source_json", "selected_record_json", "judgment_text",
+    }],
+])
+
+SPLIT_SCHEMA = pa.schema([
+    *[(field.name, field.type) for field in FULL_TEXT_SCHEMA][:3],
+    ("ruling_text", pa.large_string()),
+    ("reasoning_text", pa.large_string()),
+    *[(field.name, field.type) for field in FULL_TEXT_SCHEMA][4:],
+])
+
+SCHEMA = pa.schema([
+    *[(field.name, field.type) for field in FULL_TEXT_SCHEMA][:4],
+    ("ruling_text", pa.large_string()),
+    ("reasoning_text", pa.large_string()),
+    *[(field.name, field.type) for field in FULL_TEXT_SCHEMA][4:],
+])
+
+HISTORICAL_SCHEMAS = (LEGACY_SCHEMA, PREVIOUS_SCHEMA, SPLIT_SCHEMA, FULL_TEXT_SCHEMA)
+
+
+def split_judgment(text):
+    """Derive additional section slices without replacing the full source text.
+
+    args:
+        text: Full normalized judgment text, or None.
+    returns:
+        Heading-inclusive slices; a lone ruling extends to the end with null reasoning.
+    """
+    if not text:
+        return None, None
+    ruling = re.search(r"^[ \t]*WYROK\b", text, re.I | re.M)
+    reasoning = re.search(r"^[ \t]*UZASADNIENIE\b", text, re.I | re.M)
+    if ruling is None:
+        return None, None
+    if reasoning is None:
+        return text[ruling.start():], None
+    if ruling.start() >= reasoning.start():
+        return None, None
+    return text[ruling.start():reasoning.start()], text[reasoning.start():]
+
+
+def normalize_legacy_row(row):
+    """Refresh derived sections and adapt saved rows without retaining API responses.
+
+    args:
+        row: Row using a current or historical supported schema.
+    returns:
+        Current row preserving full text and saved results without the API response.
+    """
+    result = dict(row)
+    if "source_json" in result:
+        source = json.loads(result.pop("source_json"))["data"]
+        result["judgment_date"] = source.get("judgmentDate")
+    if "selection_reason" in result:
+        result["rejection_reason"] = result.pop("selection_reason")
+    record = json.loads(result["selected_record_json"]) if result["selected_record_json"] is not None else None
+    if record is not None:
+        record.pop("source_payload", None)
+        result["selected_record_json"] = json.dumps(record, ensure_ascii=False)
+    if "judgment_text" not in result:
+        ruling, reasoning = result["ruling_text"], result["reasoning_text"]
+        result["judgment_text"] = record["text"] if record is not None else (
+            ruling + reasoning if ruling is not None and reasoning is not None else None
+        )
+    result["ruling_text"], result["reasoning_text"] = split_judgment(result["judgment_text"])
+    return {name: result[name] for name in SCHEMA.names}
+
+
+def selected_record(row):
+    """Validate selected metadata against the full normalized judgment text.
+
+    args:
+        row: Current row with selected-record metadata and full text.
+    returns:
+        Selected metadata and original normalized text used for evidence offsets.
+    """
+    record = json.loads(row["selected_record_json"])
+    if record["id"] != row["saos_id"] or record["text"] != row["judgment_text"]:
+        raise ValueError(f"Selected record does not match source row {row['saos_id']}")
+    if "source_payload" in record:
+        raise ValueError("Selected record must not contain a complete SAOS response")
+    return record
 
 
 def judgment_date_range(rows):
@@ -35,7 +126,7 @@ def judgment_date_range(rows):
     """
     dates = []
     for row in rows:
-        value = json.loads(row["source_json"])["data"].get("judgmentDate")
+        value = row["judgment_date"]
         if value is not None:
             dates.append(date.fromisoformat(value).isoformat())
     return {"start_date": min(dates) if dates else None, "end_date": max(dates) if dates else None}
@@ -61,10 +152,12 @@ def write_rows(path, rows, *, metadata=None):
         seen.add(identifier)
         if set(row) != set(SCHEMA.names):
             raise ValueError("Judgment row columns do not match the pipeline layout")
-        source = json.loads(row["source_json"])
-        if (not isinstance(source, dict) or not isinstance(source.get("data"), dict)
-                or type(source["data"].get("id")) is not int or source["data"]["id"] != identifier):
-            raise ValueError("Judgment row does not match its complete source response")
+        if row["judgment_date"] is not None:
+            date.fromisoformat(row["judgment_date"])
+        if (row["ruling_text"], row["reasoning_text"]) != split_judgment(row["judgment_text"]):
+            raise ValueError("Judgment sections do not match the full text")
+        if row["selected_record_json"] is not None:
+            selected_record(row)
     schema = SCHEMA
     if metadata is not None:
         schema = schema.with_metadata({
@@ -86,8 +179,8 @@ def read_rows(path):
         List of judgment row dictionaries in source order.
     """
     table = pq.read_table(path)
-    if table.schema.equals(LEGACY_SCHEMA, check_metadata=False):
-        table = table.rename_columns(SCHEMA.names)
+    if any(table.schema.equals(schema, check_metadata=False) for schema in HISTORICAL_SCHEMAS):
+        return [normalize_legacy_row(row) for row in table.to_pylist()]
     if not table.schema.equals(SCHEMA, check_metadata=False):
         raise ValueError("Input judgment artifact has an incompatible column layout")
-    return table.to_pylist()
+    return [normalize_legacy_row(row) for row in table.to_pylist()]

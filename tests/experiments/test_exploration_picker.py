@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 import pyarrow.parquet as pq
+import pyarrow as pa
 
 pytest.importorskip("marimo")
 
-from saos_dataset.storage.parquet import SCHEMA, write_rows
+from saos_dataset.storage.parquet import FULL_TEXT_SCHEMA, LEGACY_SCHEMA, PREVIOUS_SCHEMA, SCHEMA, SPLIT_SCHEMA, write_rows
 
 
 def test_picker_labels_sort_and_preserve_duplicate_and_legacy_files(tmp_path):
@@ -57,7 +58,7 @@ def test_picker_labels_sort_and_preserve_duplicate_and_legacy_files(tmp_path):
     "implementation": {"docker_image_tag": "saos:test", "git_commit_sha": "a" * 40, "git_branch": "saved-branch"},
     "stage": "collect_cases", "parameters": {"max_records": 51},
 }])
-@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("legacy", ["current", "previous", "original", "split", "full_text"])
 def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, metadata, legacy):
     """Keep the compact overview bounded and defer complete records to inspection.
 
@@ -71,9 +72,10 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
     path = tmp_path / "cases.parquet"
     rows = [{
         "saos_id": identifier,
-        "source_json": json.dumps({"data": {"id": identifier, "textContent": "Original full text " * 20}}),
-        "selected_record_json": json.dumps({"id": identifier, "text": "Normalized full text"}),
+        "judgment_date": "2020-01-01",
+        "selected_record_json": json.dumps({"id": identifier, "text": "Zażółć gęślą jaźń " * 20}, ensure_ascii=False),
         "judgment_text": "Zażółć gęślą jaźń " * 20,
+        "ruling_text": None, "reasoning_text": None,
         "selection_status": "selected", "rejection_reason": None,
         "target_json": None, "features_json": None, "target_total_pln": None, "eligible": None,
     } for identifier in range(1, 52)]
@@ -84,10 +86,27 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
                    target_total_pln=Decimal("0.00"))
     rows[3]["target_json"] = json.dumps({"target_matches": {"judgment": None, "judgment-denial": None}})
     write_rows(path, rows, metadata=metadata)
-    if legacy:
-        table = pq.read_table(path)
-        table = table.rename_columns(["selection_reason" if name == "rejection_reason" else name
-                                      for name in table.column_names])
+    if legacy == "split":
+        old_rows = [{**{key: value for key, value in row.items() if key != "judgment_text"},
+                     "ruling_text": None, "reasoning_text": None} for row in rows]
+        pq.write_table(pa.Table.from_pylist(old_rows, schema=SPLIT_SCHEMA).replace_schema_metadata(
+            {b"saos.provenance": json.dumps(metadata).encode()} if metadata is not None else None,
+        ), path)
+    elif legacy == "full_text":
+        old_rows = [{key: value for key, value in row.items() if key not in {"ruling_text", "reasoning_text"}}
+                    for row in rows]
+        pq.write_table(pa.Table.from_pylist(old_rows, schema=FULL_TEXT_SCHEMA).replace_schema_metadata(
+            {b"saos.provenance": json.dumps(metadata).encode()} if metadata is not None else None,
+        ), path)
+    elif legacy != "current":
+        old_rows = []
+        for row in rows:
+            old = {key: value for key, value in row.items() if key not in {"judgment_date", "ruling_text", "reasoning_text"}}
+            old.update(source_json=json.dumps({"data": {"id": row["saos_id"], "judgmentDate": row["judgment_date"]}}))
+            if legacy == "original":
+                old["selection_reason"] = old.pop("rejection_reason")
+            old_rows.append(old)
+        table = pa.Table.from_pylist(old_rows, schema=LEGACY_SCHEMA if legacy == "original" else PREVIOUS_SCHEMA)
         if metadata is not None:
             table = table.replace_schema_metadata({b"saos.provenance": json.dumps(metadata).encode()})
         pq.write_table(table, path)
@@ -101,9 +120,9 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
     assert definitions["dataset_metadata"] == (metadata or {})
     assert sample.columns == SCHEMA.names
     assert sample.height == 50
-    assert sample["source_json"][0] == rows[0]["source_json"][:100] + "…"
     assert sample["judgment_text"][0] == rows[0]["judgment_text"][:100] + "…"
-    assert sample["selected_record_json"][0] == rows[0]["selected_record_json"]
+    assert sample["ruling_text"][0] == sample["reasoning_text"][0] == ""
+    assert sample["selected_record_json"][0] == rows[0]["selected_record_json"][:100] + "…"
     assert sample["target_json"][4] == ""
     assert definitions["judgment"].value is None
     assert definitions["get_judgment_id"]() is None
@@ -122,7 +141,7 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
             definitions["dataset"], {**filters, **navigation_filters},
         )[4].collect()["saos_id"].to_list()
         assert identifiers == expected
-    assert definitions["dataset"].limit(1).collect()["source_json"][0] == rows[0]["source_json"]
+    assert definitions["dataset"].limit(1).collect()["judgment_text"][0] == rows[0]["judgment_text"]
     next_page = definitions["overview_queries"](definitions["dataset"], {**filters, "page": 2})[3].collect()
     assert next_page["saos_id"].to_list() == ["51"]
     larger_page = definitions["overview_queries"](definitions["dataset"], {**filters, "page_size": 100})[3].collect()
