@@ -18,6 +18,7 @@ from saos_dataset.processing.pipeline import check_device
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
 from saos_workflows.settings import RowLimit, RowSelectionSettings
+from saos_workflows.progress import log_progress
 
 
 async def extract_feature_rows(rows, config, server, *, localities=None, extractor=None):
@@ -34,8 +35,11 @@ async def extract_feature_rows(rows, config, server, *, localities=None, extract
     """
     extractor = extract_predictors if extractor is None else extractor
     output = []
-    for row in rows:
+    log_progress("extract_features", f"Processing {len(rows)} input rows")
+    for index, row in enumerate(rows, start=1):
+        log_progress("extract_features", f"Judgment {row['saos_id']} ({index}/{len(rows)})")
         if row["selection_status"] != "selected":
+            log_progress("extract_features", f"Skipped: {row['rejection_reason'] or row['selection_status']}")
             output.append({**row, "eligible": False})
             continue
         if row["features_json"] is not None or row["eligible"] is not None:
@@ -45,6 +49,7 @@ async def extract_feature_rows(rows, config, server, *, localities=None, extract
         award = json.loads(row["target_json"])
         target_reason = target_rejection_reason(award, config)
         if award.get("excluded") or (target_reason and not config["processing"]["debug"]):
+            log_progress("extract_features", f"Skipped: {target_reason or award.get('status')}")
             output.append({**row, "eligible": False, "features_json": json.dumps({
                 "feature_status": "skipped", "feature_reason": target_reason or award.get("status")
             }, ensure_ascii=False)})
@@ -55,6 +60,7 @@ async def extract_feature_rows(rows, config, server, *, localities=None, extract
         result = await extractor(server, record["text"], config, row["saos_id"], award)
         retained, reason = admission_decision(result, config)
         accepted = reason is None
+        log_progress("extract_features", f"Rejected: {reason}" if reason else "Features accepted")
         if retained:
             add_metadata_features(result, record, config["metadata_fields"], localities)
         payload = {key: value for key, value in result.items() if key != "award"}
@@ -81,11 +87,14 @@ async def extract_with_worker(rows, config):
         for row in rows
     ):
         return await extract_feature_rows(rows, config, None)
+    log_progress("extract_features", "Preparing locality metadata")
     localities = load_locality_context(
         config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
     )
     check_device(config["system_one"]["device"])
+    log_progress("extract_features", f"Starting Basal worker on {config['system_one']['device']}")
     async with open_server(config["system_one"], Path(config["paths"]["model_cache_path"])) as server:
+        log_progress("extract_features", "Basal worker ready")
         return await extract_feature_rows(rows, config, server, localities=localities)
 
 
@@ -104,9 +113,11 @@ def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None,
     """
     options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
+    log_progress("extract_features", "Reading input artifact")
     result = asyncio.run(extract_with_worker(read_artifact(cases)[:options.max_rows], config))
     if options.drop_rejected:
         result = [row for row in result if row["eligible"] is True]
+    log_progress("extract_features", f"Publishing {len(result)} rows")
     return write_artifact(result, stage="extract_features", parameters=options.model_dump(), config=config)
 
 

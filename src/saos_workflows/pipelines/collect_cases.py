@@ -14,6 +14,7 @@ from saos_dataset.settings import FiniteNumber, NonblankString
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, write_artifact
 from saos_workflows.settings import RowSelectionSettings
+from saos_workflows.progress import log_progress
 
 
 @validate_call(config=ConfigDict(strict=True, arbitrary_types_allowed=True))
@@ -76,6 +77,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
     court_pages = []
     page = 0
     while True:
+        log_progress("collect_cases", f"Fetching court metadata page {page + 1}")
         payload = api.search_courts(page, session=session, timeout=timeout)
         court_pages.append(payload)
         if not api.has_next_page(payload):
@@ -88,14 +90,18 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
     for phrase in phrases:
         page = 0
         while True:
+            log_progress("collect_cases", f"Searching {phrase!r}: page {page + 1}")
             params = search_query(phrase, start, end, page)
             result = api.search_judgments_page(params, session=session, timeout=timeout)
             for item in result["items"]:
                 identifier = item["id"]
                 if identifier in seen:
                     continue
+                log_progress("collect_cases", f"Fetching judgment {identifier} ({len(seen) + 1}/{max_records or 'all'})")
                 detail = api.fetch_judgment(identifier, session=session, timeout=timeout, allow_empty_text=True)
                 selection = select_judgment(detail["data"], divisions, start, end)
+                log_progress("collect_cases", f"Judgment {identifier}: {selection['status']}"
+                             + (f" — {selection['reason']}" if selection["reason"] else ""))
                 record = selection["record"]
                 rows.append({
                     "saos_id": identifier,
@@ -103,7 +109,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
                     "selected_record_json": json.dumps(record, ensure_ascii=False) if record is not None else None,
                     "judgment_text": record["text"] if record is not None else None,
                     "selection_status": selection["status"],
-                    "selection_reason": selection["reason"],
+                    "rejection_reason": selection["reason"],
                     "target_json": None,
                     "features_json": None,
                     "target_total_pln": None,
@@ -138,8 +144,10 @@ def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
     """
     options = RowSelectionSettings(drop_rejected=drop_rejected)
     rows = collect_case_rows(start_date, end_date, phrases, selected_phrases, max_records, timeout)
+    fetched = len(rows)
     if options.drop_rejected:
         rows = [row for row in rows if row["selection_status"] == "selected"]
+    log_progress("collect_cases", f"Fetched {fetched} judgments; publishing {len(rows)} rows")
     return write_artifact(rows, stage="collect_cases", parameters={
         "start_date": start_date, "end_date": end_date, "phrases": phrases,
         "selected_phrases": selected_phrases, "max_records": max_records,

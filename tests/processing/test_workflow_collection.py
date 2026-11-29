@@ -88,7 +88,7 @@ def test_empty_text_rejection_preserves_cap_and_continues(
     )
     if not drop_rejected:
         assert rows[0]["selection_status"] == "rejected"
-        assert rows[0]["selection_reason"] == "Missing judgment text"
+        assert rows[0]["rejection_reason"] == "Missing judgment text"
         assert rows[0]["judgment_text"] is None
         assert json.loads(rows[0]["source_json"]) == original
     if max_records == 2:

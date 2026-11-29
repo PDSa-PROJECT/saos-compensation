@@ -14,6 +14,7 @@ from saos_dataset.extraction.targets.amounts import extract_award
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
 from saos_workflows.settings import RowLimit, RowSelectionSettings
+from saos_workflows.progress import log_progress
 
 
 async def find_target_rows(rows, config, *, extractor=None):
@@ -28,8 +29,11 @@ async def find_target_rows(rows, config, *, extractor=None):
     """
     extractor = extract_award if extractor is None else extractor
     output = []
-    for row in rows:
+    log_progress("find_targets", f"Processing {len(rows)} input rows")
+    for index, row in enumerate(rows, start=1):
+        log_progress("find_targets", f"Judgment {row['saos_id']} ({index}/{len(rows)})")
         if row["selection_status"] != "selected":
+            log_progress("find_targets", f"Skipped: {row['rejection_reason'] or row['selection_status']}")
             output.append(dict(row))
             continue
         if row["target_json"] is not None or row["target_total_pln"] is not None:
@@ -39,6 +43,7 @@ async def find_target_rows(rows, config, *, extractor=None):
             raise ValueError(f"Selected record does not match source row {row['saos_id']}")
         award = await extractor(None, record["text"], [], config)
         reason = target_rejection_reason(award, config)
+        log_progress("find_targets", f"Unconfirmed: {reason}" if reason else "Target confirmed")
         output.append({**row, "target_json": json.dumps({**award, "target_reason": reason}, ensure_ascii=False, allow_nan=False),
                        "target_total_pln": Decimal(str(award["suma"])) if reason is None else None})
     return output
@@ -59,10 +64,12 @@ def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None,
     """
     options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
+    log_progress("find_targets", "Reading input artifact; embedding model loads when needed")
     rows = asyncio.run(find_target_rows(read_artifact(cases)[:options.max_rows], config))
     if options.drop_rejected:
         rows = [row for row in rows
                 if row["selection_status"] == "selected" and row["target_total_pln"] is not None]
+    log_progress("find_targets", f"Publishing {len(rows)} rows")
     return write_artifact(rows, stage="find_targets", parameters=options.model_dump(), config=config)
 
 

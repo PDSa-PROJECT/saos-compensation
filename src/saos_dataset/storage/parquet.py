@@ -1,6 +1,7 @@
 """Judgment row schema, validation and Parquet serialization."""
 
 import json
+from datetime import date
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -11,12 +12,33 @@ SCHEMA = pa.schema([
     ("selected_record_json", pa.large_string()),
     ("judgment_text", pa.large_string()),
     ("selection_status", pa.string()),
-    ("selection_reason", pa.string()),
+    ("rejection_reason", pa.string()),
     ("target_json", pa.large_string()),
     ("features_json", pa.large_string()),
     ("target_total_pln", pa.decimal128(38, 2)),
     ("eligible", pa.bool_()),
 ])
+
+LEGACY_SCHEMA = pa.schema([
+    ("selection_reason" if field.name == "rejection_reason" else field.name, field.type)
+    for field in SCHEMA
+])
+
+
+def judgment_date_range(rows):
+    """Find actual judgment date bounds among the rows being published.
+
+    args:
+        rows: Source-backed judgment dictionaries.
+    returns:
+        ISO start/end dates, or null bounds when no dated rows exist.
+    """
+    dates = []
+    for row in rows:
+        value = json.loads(row["source_json"])["data"].get("judgmentDate")
+        if value is not None:
+            dates.append(date.fromisoformat(value).isoformat())
+    return {"start_date": min(dates) if dates else None, "end_date": max(dates) if dates else None}
 
 
 def write_rows(path, rows, *, metadata=None):
@@ -64,6 +86,8 @@ def read_rows(path):
         List of judgment row dictionaries in source order.
     """
     table = pq.read_table(path)
+    if table.schema.equals(LEGACY_SCHEMA, check_metadata=False):
+        table = table.rename_columns(SCHEMA.names)
     if not table.schema.equals(SCHEMA, check_metadata=False):
         raise ValueError("Input judgment artifact has an incompatible column layout")
     return table.to_pylist()

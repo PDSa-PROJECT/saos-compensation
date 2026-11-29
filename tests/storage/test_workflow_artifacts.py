@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import nullcontext
 from importlib import import_module
 import json
+from glob import glob
 import subprocess
 from uuid import uuid4
 
@@ -17,6 +18,38 @@ from saos_dataset.storage.parquet import SCHEMA, read_rows, write_rows
 from saos_dataset.extraction.model.configuration import load_config
 
 
+def test_actual_date_bounds_and_legacy_reason_readback(tmp_path, monkeypatch):
+    """Name outputs with actual row dates and normalize old reason columns on read.
+
+    args:
+        tmp_path: Isolated artifact directory.
+        monkeypatch: Controlled step context and execution identity.
+    returns:
+        None.
+    """
+    rows = []
+    for identifier, value in enumerate(["2020-12-01", "2020-02-03", None], start=1):
+        row = dict.fromkeys(SCHEMA.names)
+        row.update(saos_id=identifier, source_json=json.dumps({"data": {"id": identifier, "judgmentDate": value}}),
+                   selection_status="rejected", rejection_reason="Missing judgment text")
+        rows.append(row)
+    materializer = SimpleNamespace(get_temporary_directory=lambda **kwargs: nullcontext(str(tmp_path)))
+    monkeypatch.setattr(artifacts, "get_step_context", lambda: SimpleNamespace(
+        inputs={}, get_output_materializer=lambda: materializer,
+    ))
+    monkeypatch.setattr(artifacts, "execution_identity", lambda: {"git_commit_sha": "a" * 40})
+    reference = artifacts.write_artifact(rows, stage="find_targets", parameters={})
+    assert reference.uri.endswith("_local_find_targets_2020-02-03_to_2020-12-01.parquet")
+    table = pq.read_table(reference.uri)
+    metadata = json.loads(table.schema.metadata[b"saos.provenance"])
+    assert metadata["judgment_date_range"] == {"start_date": "2020-02-03", "end_date": "2020-12-01"}
+    assert read_rows(reference.uri) == rows
+    legacy = tmp_path / "legacy.parquet"
+    pq.write_table(table.rename_columns(["selection_reason" if name == "rejection_reason" else name
+                                        for name in table.column_names]), legacy)
+    assert read_rows(legacy) == rows
+
+
 @pytest.mark.parametrize("metadata", [None, {"metadata_version": 1, "stage": "collect_cases"}])
 def test_materializer_publishes_bytes_and_loads_only_reference(tmp_path, metadata):
     """Keep a durable managed copy and avoid table reads during resolution.
@@ -27,18 +60,18 @@ def test_materializer_publishes_bytes_and_loads_only_reference(tmp_path, metadat
     returns:
         None.
     """
-    source = tmp_path / "staging.parquet"
+    source = tmp_path / "2026-11-29_12-00-00Z_local_collect_cases.parquet"
     write_rows(source, [], metadata=metadata)
     original = source.read_bytes()
     destination = tmp_path / "artifact"
     destination.mkdir()
-    store = SimpleNamespace(exists=lambda uri: Path(uri).exists(), open=open)
+    store = SimpleNamespace(exists=lambda uri: Path(uri).exists(), open=open, glob=glob)
     materializer = ParquetMaterializer(str(destination), artifact_store=store)
     materializer.save(ParquetArtifact(str(source)))
     source.unlink()
     reference = materializer.load(ParquetArtifact)
-    assert reference.uri == str(destination / "data.parquet")
-    assert (destination / "data.parquet").read_bytes() == original
+    assert reference.uri == str(destination / source.name)
+    assert (destination / source.name).read_bytes() == original
     assert read_rows(reference.uri) == []
     schema = pq.read_schema(reference.uri)
     assert schema.equals(SCHEMA, check_metadata=False)
@@ -74,9 +107,28 @@ def test_missing_managed_file_fails():
     returns:
         None.
     """
-    store = SimpleNamespace(exists=lambda uri: False)
+    store = SimpleNamespace(exists=lambda uri: False, glob=lambda pattern: [])
     with pytest.raises(FileNotFoundError):
         ParquetMaterializer("missing", artifact_store=store).load(ParquetArtifact)
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_named_remote_reference_requires_one_file(count):
+    """Resolve named remote outputs without table reads and reject ambiguity.
+
+    args:
+        count: Number of files reported in one managed output directory.
+    returns:
+        None.
+    """
+    files = [f"s3://bucket/run/2026-11-29_12-00-0{index}Z_s3_find_targets.parquet" for index in range(count)]
+    store = SimpleNamespace(exists=lambda uri: False, glob=lambda pattern: files)
+    materializer = ParquetMaterializer("s3://bucket/run", artifact_store=store)
+    if count == 1:
+        assert materializer.load(ParquetArtifact).uri == files[0]
+    else:
+        with pytest.raises(ValueError, match="Expected one Parquet file"):
+            materializer.load(ParquetArtifact)
 
 
 @pytest.mark.parametrize("stage", ["collect_cases", "find_targets", "extract_features"])
@@ -100,6 +152,9 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
     monkeypatch.setenv("PROCESSING_DEBUG", "true")
     monkeypatch.setenv("UNRELATED_API_TOKEN", "must-not-be-saved")
     monkeypatch.setenv("DOCKER_IMAGE_TAG", "saos-processing:test")
+    monkeypatch.setattr(artifacts.subprocess, "run", lambda command, **kwargs: subprocess.CompletedProcess(
+        command, 0, stdout="a" * 40 if "--verify" in command else "feature/test",
+    ))
 
     async def extracted_rows(*args):
         """Return controlled rows without invoking inference.
@@ -138,10 +193,16 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
 
     schema = pq.read_schema(reference.uri)
     provenance = json.loads(schema.metadata[b"saos.provenance"])
+    assert Path(reference.uri).name.endswith(f"Z_local_{stage}_dates_unknown.parquet")
+    assert provenance["judgment_date_range"] == {"start_date": None, "end_date": None}
+    assert provenance["storage_type"] == "local"
+    assert provenance["created_at"].endswith("+00:00")
     assert schema.equals(SCHEMA, check_metadata=False)
     assert read_rows(reference.uri) == []
     assert provenance["metadata_version"] == 2
-    assert provenance["implementation"] == {"docker_image_tag": "saos-processing:test"}
+    assert provenance["implementation"] == {
+        "docker_image_tag": "saos-processing:test", "git_commit_sha": "a" * 40, "git_branch": "feature/test",
+    }
     assert provenance["stage"] == stage
     assert provenance["parameters"] == parameters
     assert "must-not-be-saved" not in json.dumps(provenance)
@@ -164,12 +225,12 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
         assert settings == {**expected, "processing": {"debug": True}}
 
 
-def test_execution_identity_prefers_supplied_image_tag(tmp_path, monkeypatch):
-    """Prefer the runtime image tag without invoking Git inside a container.
+def test_execution_identity_keeps_image_without_git(tmp_path, monkeypatch):
+    """Retain the runtime image tag when a container has no Git executable.
 
     args:
         tmp_path: Isolated dotenv directory.
-        monkeypatch: Controlled environment and forbidden Git call.
+        monkeypatch: Controlled environment and unavailable Git.
     returns:
         None.
     """
@@ -177,34 +238,39 @@ def test_execution_identity_prefers_supplied_image_tag(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("DOCKER_IMAGE_TAG=saos:dotenv\n")
     monkeypatch.setenv("DOCKER_IMAGE_TAG", "saos:runtime")
 
-    def unexpected_git(*args, **kwargs):
-        """Reject unnecessary Git discovery when an image identity is available.
+    def unavailable_git(*args, **kwargs):
+        """Simulate a container without Git metadata support.
 
         args:
             args: Unexpected subprocess arguments.
             kwargs: Unexpected subprocess options.
         returns:
-            None; fails the test.
+            None; raises a missing executable error.
         """
-        pytest.fail("Git must not be called when an image tag is provided")
+        raise FileNotFoundError("git")
 
-    monkeypatch.setattr(artifacts.subprocess, "run", unexpected_git)
+    monkeypatch.setattr(artifacts.subprocess, "run", unavailable_git)
     assert artifacts.execution_identity() == {"docker_image_tag": "saos:runtime"}
     monkeypatch.delenv("DOCKER_IMAGE_TAG")
     assert artifacts.execution_identity() == {"docker_image_tag": "saos:dotenv"}
 
 
-def test_execution_identity_falls_back_to_full_commit(tmp_path, monkeypatch):
-    """Record the checkout SHA without embedding its filesystem location.
+@pytest.mark.parametrize("tag, branch", [(None, "feature/test"), ("saos:runtime", "feature/test"), (None, "HEAD")])
+def test_execution_identity_records_commit_and_branch(tmp_path, monkeypatch, tag, branch):
+    """Record Git identity alongside an optional image, including detached HEAD.
 
     args:
         tmp_path: Directory without dotenv overrides.
         monkeypatch: Controlled environment and Git response.
+        tag: Optional image identity.
+        branch: Named branch or detached HEAD response.
     returns:
         None.
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DOCKER_IMAGE_TAG", raising=False)
+    if tag:
+        monkeypatch.setenv("DOCKER_IMAGE_TAG", tag)
     sha = "a" * 40
 
     def git_run(command, **kwargs):
@@ -216,12 +282,15 @@ def test_execution_identity_falls_back_to_full_commit(tmp_path, monkeypatch):
         returns:
             Successful Git response.
         """
-        assert command == ["git", "rev-parse", "--verify", "HEAD"]
+        assert command in (["git", "rev-parse", "--verify", "HEAD"], ["git", "rev-parse", "--abbrev-ref", "HEAD"])
         assert kwargs == {"check": True, "capture_output": True, "text": True, "timeout": 10}
-        return subprocess.CompletedProcess(command, 0, stdout=sha + "\n")
+        return subprocess.CompletedProcess(command, 0, stdout=(sha if "--verify" in command else branch) + "\n")
 
     monkeypatch.setattr(artifacts.subprocess, "run", git_run)
-    assert artifacts.execution_identity() == {"git_commit_sha": sha}
+    expected = {"git_commit_sha": sha, "git_branch": None if branch == "HEAD" else branch}
+    if tag:
+        expected["docker_image_tag"] = tag
+    assert artifacts.execution_identity() == expected
 
 
 @pytest.mark.parametrize("error", [FileNotFoundError(), subprocess.CalledProcessError(128, "git")])
