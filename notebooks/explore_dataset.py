@@ -267,7 +267,7 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
             dataset: Validated lazy scan.
             filters: Values from the submitted overview form.
         returns:
-            Lazy counts, selection/eligibility breakdown, reasons and sample queries.
+            Lazy counts, breakdown, reasons, preview page and all matching IDs.
         """
         rows = dataset
         eligible = pl.col("eligible")
@@ -317,7 +317,7 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
               .otherwise(pl.col(name).fill_null("")).alias(name)
               for name in ("source_json", "selected_record_json", "judgment_text", "target_json", "features_json")],
         )
-        return counts, outcomes, reasons, sample
+        return counts, outcomes, reasons, sample, rows.select(pl.col("saos_id").cast(pl.String))
 
     return open_dataset, overview_queries
 
@@ -380,7 +380,7 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
     mo.stop(overview.value is None)
     try:
         path, dataset = open_dataset(overview.value["path"])
-        counts, outcomes, reasons, sample = pl.collect_all(
+        counts, outcomes, reasons, sample, matching_ids = pl.collect_all(
             overview_queries(dataset, overview.value), engine="streaming"
         )
     except (OSError, RuntimeError, ValueError, pl.exceptions.PolarsError) as error:
@@ -391,6 +391,7 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
         text_justify_columns={name: "center" for name in sample.columns},
         wrapped_columns=sample.columns,
     )
+    navigation_ids = matching_ids["saos_id"].to_list()
     mo.vstack([
         mo.Html("""
         <style>
@@ -451,51 +452,83 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
               "Select a row, then click **Inspect judgment** below to read its full contents."),
         judgment_table.style({"width": "100%", "max-width": "100%", "min-width": "0", "overflow-x": "auto"}),
     ]).style({"width": "100%", "max-width": "100%", "min-width": "0"})
-    return dataset, judgment_table
+    return dataset, judgment_table, navigation_ids
 
 
 @app.cell
-def _(dataset, judgment_table, mo):
-    """Offer a fresh detail form after every successful Apply.
+def _(dataset, judgment_table, mo, navigation_ids):
+    """Reset inspection state when filters or the selected table row change.
 
     args:
         dataset: Lazy scan of the applied file.
         judgment_table: Single-row selection from the compact overview.
         mo: marimo UI and display functions.
+        navigation_ids: All filtered judgment IDs in stored order.
     returns:
-        Run form for the single-judgment lookup.
+        Inspection state and initial ID, without loading judgment contents.
     """
     mo.stop(dataset is None)
     _selected = judgment_table.value
-    _identifier = str(_selected["saos_id"][0]) if len(_selected) else ""
-    judgment = mo.ui.text(value=_identifier, label="Judgment ID — selected above, or enter another").form(
-        submit_button_label="Inspect judgment"
-    )
-    mo.vstack([
-        mo.md("## Inspect one judgment\nSelect a row above or enter an ID. "
-              "Full text and JSON are loaded only when you click **Inspect judgment**."),
-        judgment,
-    ])
-    return (judgment,)
+    initial_judgment_id = str(_selected["saos_id"][0]) if len(_selected) else next(iter(navigation_ids), "")
+    get_judgment_id, set_judgment_id = mo.state(None, allow_self_loops=True)
+    return get_judgment_id, initial_judgment_id, set_judgment_id
 
 
 @app.cell
-def _(dataset, escape, json, judgment, mo, pl):
+def _(get_judgment_id, initial_judgment_id, mo, navigation_ids, set_judgment_id):
+    """Navigate filtered judgments directly or submit an explicit ID.
+
+    args:
+        get_judgment_id: Current explicitly opened judgment ID.
+        initial_judgment_id: Selected row or first matching judgment.
+        mo: Notebook forms and navigation buttons.
+        navigation_ids: All filtered IDs, independent of the preview page.
+        set_judgment_id: Update the open judgment after an explicit action.
+    returns:
+        Manual lookup form and previous/next controls.
+    """
+    _identifier = get_judgment_id() or initial_judgment_id
+    _position = navigation_ids.index(_identifier) if _identifier in navigation_ids else None
+    _previous_id = navigation_ids[_position - 1] if _position is not None and _position > 0 else None
+    _next_id = navigation_ids[_position + 1] if _position is not None and _position + 1 < len(navigation_ids) else None
+    judgment = mo.ui.text(value=_identifier, label="Judgment ID — selected above, or enter another").form(
+        submit_button_label="Inspect judgment", on_change=set_judgment_id,
+    )
+    previous_judgment = mo.ui.button(
+        label="Previous judgment", disabled=_previous_id is None,
+        on_click=lambda _: set_judgment_id(_previous_id),
+    )
+    next_judgment = mo.ui.button(
+        label="Next judgment", disabled=_next_id is None,
+        on_click=lambda _: set_judgment_id(_next_id),
+    )
+    mo.vstack([
+        mo.md("## Inspect one judgment\nSelect a row above or enter an ID. "
+              "**Previous judgment** and **Next judgment** open adjacent filtered records immediately, across table pages."),
+        mo.hstack([previous_judgment, judgment, next_judgment], align="end", justify="start", wrap=True),
+        mo.md(f"Judgment {_position + 1} of {len(navigation_ids)} matching records."
+              if _position is not None else "This ID is outside the current filters, or no records match."),
+    ])
+    return judgment, next_judgment, previous_judgment
+
+
+@app.cell
+def _(dataset, escape, get_judgment_id, json, mo, pl):
     """Read saved source, target and feature evidence on explicit submission.
 
     args:
         dataset: Lazy scan of the applied file.
         escape: HTML escaping for literal judgment text.
         json: JSON decoder.
-        judgment: Run form with the judgment ID.
+        get_judgment_id: ID explicitly opened by lookup or navigation.
         mo: marimo UI and display functions.
         pl: Polars query API.
     returns:
         None.
     """
-    mo.stop(judgment.value is None)
+    mo.stop(get_judgment_id() is None)
     try:
-        entered_id = judgment.value.strip()
+        entered_id = get_judgment_id().strip()
         if not (entered_id.isascii() and entered_id.isdecimal() and 0 < int(entered_id) < 2**63):
             raise ValueError("Enter a positive SAOS judgment ID in the signed 64-bit range.")
         identifier = int(entered_id)
@@ -520,6 +553,7 @@ def _(dataset, escape, json, judgment, mo, pl):
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
 
     mo.vstack([
+        mo.md(f"### Judgment {identifier}"),
         mo.json(row),
         mo.ui.tabs({
             "Judgment text": mo.Html(
