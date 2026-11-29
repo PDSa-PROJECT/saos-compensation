@@ -106,6 +106,50 @@ def test_materializer_resolves_s3_uri_without_opening_data():
     assert checked == [reference.uri]
 
 
+def test_upstream_read_uses_the_producing_store(tmp_path, monkeypatch):
+    """Read an S3 reference by its registered store, independent of output configuration.
+
+    args:
+        tmp_path: Fixture Parquet file location.
+        monkeypatch: Controlled upstream version and store resolution.
+    returns:
+        None.
+    """
+    path = tmp_path / "data.parquet"
+    write_rows(path, [])
+    reference = ParquetArtifact("s3://fixture/input/data.parquet")
+    store_id = uuid4()
+    monkeypatch.setattr(artifacts, "get_step_context", lambda: SimpleNamespace(
+        inputs={"cases": [SimpleNamespace(artifact_store_id=store_id)]},
+    ))
+
+    def load_store(identifier):
+        """Check the exact originating artifact-store ID.
+
+        args:
+            identifier: Store ID selected from the upstream artifact.
+        returns:
+            Store with a controlled seekable input.
+        """
+        assert identifier == store_id
+        return SimpleNamespace(open=open_file)
+
+    def open_file(uri, mode):
+        """Open the fixture for the expected S3 reference.
+
+        args:
+            uri: Version's Parquet URI.
+            mode: Binary read mode.
+        returns:
+            Local file stream representing S3 data.
+        """
+        assert uri == reference.uri and mode == "rb"
+        return path.open(mode)
+
+    monkeypatch.setattr(artifacts, "load_artifact_store", load_store)
+    assert artifacts.read_artifact(reference) == []
+
+
 def test_missing_managed_file_fails():
     """Surface a missing stored object instead of returning a dangling reference.
 

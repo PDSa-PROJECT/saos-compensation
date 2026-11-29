@@ -42,6 +42,7 @@ def test_catalogue_paginates_preserves_ids_and_reports_unavailable(tmp_path, mon
         return SimpleNamespace(items=[versions[0]] if kwargs["page"] == 1 else [versions[1], missing], total_pages=2)
 
     monkeypatch.setattr(catalogue, "Client", lambda: SimpleNamespace(list_artifact_versions=list_versions))
+    monkeypatch.setattr(catalogue, "open_artifact_file", lambda version, reference: open(reference.uri, "rb"))
     choices, errors = catalogue.list_stage_datasets(stage)
     assert list(choices.values()) == [str(version.id) for version in versions]
     labels = list(choices)

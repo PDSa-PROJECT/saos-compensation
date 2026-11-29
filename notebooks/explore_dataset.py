@@ -6,7 +6,7 @@ app = marimo.App(width="full")
 
 @app.cell
 def _():
-    """Import the notebook's local exploration dependencies.
+    """Import the notebook's exploration dependencies.
 
     args:
         None.
@@ -14,6 +14,7 @@ def _():
         Libraries and the existing judgment schema.
     """
     import json
+    import os
     from html import escape
     from datetime import datetime, timezone
     from pathlib import Path
@@ -24,7 +25,7 @@ def _():
 
     from saos_dataset.storage.parquet import HISTORICAL_SCHEMAS, SCHEMA, normalize_legacy_row
 
-    return HISTORICAL_SCHEMAS, Path, SCHEMA, datetime, escape, json, mo, normalize_legacy_row, pl, pq, timezone
+    return HISTORICAL_SCHEMAS, Path, SCHEMA, datetime, escape, json, mo, normalize_legacy_row, os, pl, pq, timezone
 
 
 @app.cell
@@ -37,45 +38,137 @@ def _(mo):
         Submitted directory selector and initial launch directory.
     """
     initial_directory = str(mo.cli_args().get("directory") or "saos_datasets")
-    directory_form = mo.ui.text(value=initial_directory, label="Dataset directory", full_width=True).form(
+    directory_form = mo.ui.text(value=initial_directory, label="Dataset directory or S3 prefix", full_width=True).form(
         submit_button_label="Browse / refresh"
     )
     mo.vstack([
-        mo.md("# Explore judgment data\nChoose a directory, then select a saved dataset below."),
+        mo.md("# Explore judgment data\nBrowse a local directory or `s3://bucket/prefix`, then select a dataset."),
         directory_form,
     ])
     return directory_form, initial_directory
 
 
 @app.cell
-def _(datetime, json, pq, timezone):
+def _(Path, datetime, os, pl, pq, timezone):
+    """Open local files or S3 objects without downloading complete files.
+
+    args:
+        Path: Local filesystem path type.
+        datetime: Local file timestamp conversion.
+        os: Standard AWS SDK environment options.
+        pl: Polars query API.
+        pq: Parquet footer reader.
+        timezone: UTC for local file timestamps.
+    returns:
+        File listing, footer reader and lazy scan functions.
+    """
+    def s3_filesystem():
+        """Use the process's AWS credential chain for discovery and footer reads.
+
+        args:
+            None.
+        returns:
+            S3 filesystem with fresh directory listings.
+        """
+        try:
+            from s3fs import S3FileSystem
+        except ImportError as error:
+            raise ValueError("Install S3 support with uv sync --locked --group exploration --group s3.") from error
+        return S3FileSystem(use_listings_cache=False)
+
+    def dataset_locations(root):
+        """List Parquet objects recursively within the supplied directory or prefix.
+
+        args:
+            root: Local directory or explicit s3://bucket/prefix.
+        returns:
+            Pairs of locations and saved modification timestamps.
+        """
+        if root.startswith("s3://"):
+            if not root[5:].split("/", 1)[0]:
+                raise ValueError("Enter an S3 bucket and optional prefix.")
+            files = s3_filesystem().find(root.rstrip("/"), detail=True)
+            return [(f"s3://{key}", info["LastModified"])
+                    for key, info in sorted(files.items()) if key.endswith(".parquet")]
+        if "://" in root:
+            raise ValueError("Use a local directory or an s3://bucket/prefix URI.")
+        directory = Path(root).expanduser().resolve()
+        if not directory.is_dir():
+            raise ValueError(f"Dataset directory does not exist: {directory}")
+        return [(str(file), datetime.fromtimestamp(file.stat().st_mtime, timezone.utc))
+                for file in sorted(directory.rglob("*.parquet")) if file.is_file()]
+
+    def dataset_footer(location):
+        """Read only the footer of a local file or seekable S3 object.
+
+        args:
+            location: Exact file path or S3 URI.
+        returns:
+            Parquet metadata including Arrow schema and producer provenance.
+        """
+        if location.startswith("s3://"):
+            with s3_filesystem().open(location, "rb", cache_type="none") as source:
+                return pq.read_metadata(source)
+        path = Path(location).expanduser().absolute()
+        if not path.is_file():
+            raise ValueError("Enter the path to one existing local Parquet file.")
+        return pq.read_metadata(path)
+
+    def scan_dataset(location):
+        """Build a lazy scan against the exact file rather than copying it locally.
+
+        args:
+            location: Exact file path or S3 URI.
+        returns:
+            Lazy Polars scan.
+        """
+        if not location.startswith("s3://"):
+            return pl.scan_parquet(Path(location).expanduser().absolute(), glob=False)
+        from boto3 import Session
+
+        region = os.getenv("AWS_REGION") or Session().region_name
+        options = {"aws_region": region} if region else {}
+        # Keep the emulator / explicit SDK endpoint consistent with filesystem access.
+        endpoint = os.getenv("AWS_ENDPOINT_URL_S3") or os.getenv("AWS_ENDPOINT_URL")
+        if endpoint:
+            options.update(aws_endpoint_url=endpoint, aws_allow_http=str(endpoint.startswith("http://")).lower())
+        return pl.scan_parquet(location, glob=False, storage_options=options, credential_provider=pl.CredentialProviderAWS(
+            region_name=region,
+        ))
+
+    return dataset_footer, dataset_locations, scan_dataset
+
+
+@app.cell
+def _(dataset_footer, datetime, json, timezone):
     """Describe saved datasets using footer metadata rather than judgment rows.
 
     args:
         datetime: Timestamp parsing and formatting.
         json: Provenance decoder.
-        pq: Parquet footer reader.
+        dataset_footer: Local or S3 Parquet footer reader.
         timezone: Explicit UTC display timezone.
     returns:
         Dataset label builder with a chronological sort key.
     """
-    def describe_dataset(path):
+    def describe_dataset(path, modified):
         """Build a readable label for current and legacy managed artifacts.
 
         args:
-            path: Local Parquet file to describe.
+            path: Parquet path or S3 URI.
+            modified: Saved file or object modification time.
         returns:
             Timestamp sort key and human-readable label.
         """
-        modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
-        stage = next((name.removesuffix("_step") for name in path.parts
+        storage = "s3" if path.startswith("s3://") else "local"
+        stage = next((name.removesuffix("_step") for name in path.split("/")
                       if name in {"collect_cases_step", "find_targets_step", "extract_features_step"}), "dataset")
         try:
-            footer = pq.read_metadata(path)
+            footer = dataset_footer(path)
             provenance = json.loads((footer.metadata or {}).get(b"saos.provenance", b"{}"))
             created = datetime.fromisoformat(provenance["created_at"]) if provenance.get("created_at") else modified
             stage = provenance.get("stage", stage)
-            storage = provenance.get("storage_type", "local")
+            storage = provenance.get("storage_type", storage)
             time_note = "" if provenance.get("created_at") else " (file time)"
             parameters = provenance.get("judgment_date_range") or provenance.get("parameters", {})
             bounds = ""
@@ -84,18 +177,18 @@ def _(datetime, json, pq, timezone):
             label = (f"{created.astimezone(timezone.utc):%Y-%m-%d %H:%M:%S} UTC{time_note}"
                      f" | {storage} | {stage} | {footer.num_rows:,} rows{bounds}")
             return created.timestamp(), label
-        except (OSError, ValueError, TypeError, AttributeError) as error:
-            return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | local | {stage} | unreadable: {error}"
+        except Exception as error:
+            return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | {storage} | {stage} | unreadable: {error}"
 
     return (describe_dataset,)
 
 
 @app.cell
-def _(Path, describe_dataset, directory_form, initial_directory, mo):
+def _(dataset_locations, describe_dataset, directory_form, initial_directory, mo):
     """List nested Parquet files newest first using readable footer summaries.
 
     args:
-        Path: Local filesystem path type.
+        dataset_locations: Local directory or S3 prefix listing.
         describe_dataset: Footer-based label and timestamp builder.
         directory_form: Explicit directory or refresh submission.
         initial_directory: Directory supplied at launch.
@@ -104,15 +197,14 @@ def _(Path, describe_dataset, directory_form, initial_directory, mo):
         Human-readable labels mapped to absolute dataset paths.
     """
     dataset_files = {}
+    mo.stop(directory_form.value is None and initial_directory.startswith("s3://"),
+            mo.md("Click **Browse / refresh** to list the S3 prefix."))
     try:
-        _location = directory_form.value if directory_form.value is not None else initial_directory
+        _location = (directory_form.value if directory_form.value is not None else initial_directory).strip()
         if not _location.strip():
             raise ValueError("Choose a dataset directory.")
-        _root = Path(_location).expanduser().resolve()
-        if not _root.is_dir():
-            raise ValueError(f"Dataset directory does not exist: {_root}")
-        _entries = [(describe_dataset(_file), str(_file))
-                    for _file in sorted(_root.rglob("*.parquet")) if _file.is_file()]
+        _entries = [(describe_dataset(_file, _modified), _file)
+                    for _file, _modified in dataset_locations(_location)]
         for (_timestamp, _label), _path in sorted(_entries, key=lambda item: item[0][0], reverse=True):
             _unique_label = _label
             _number = 2
@@ -121,8 +213,8 @@ def _(Path, describe_dataset, directory_form, initial_directory, mo):
                 _number += 1
             dataset_files[_unique_label] = _path
         if not dataset_files:
-            raise ValueError(f"No Parquet files found under {_root}. Run collection, then click Browse / refresh.")
-    except (OSError, ValueError) as _error:
+            raise ValueError(f"No Parquet files found under {_location}. Run collection, then click Browse / refresh.")
+    except Exception as _error:
         mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="warn"))
     return (dataset_files,)
 
@@ -166,22 +258,21 @@ def _(dataset_files, mo):
 
 
 @app.cell
-def _(Path, json, mo, overview, pq):
+def _(dataset_footer, json, mo, overview):
     """Show the selected artifact's recorded provenance before judgment tables.
 
     args:
-        Path: Selected local file path handling.
+        dataset_footer: Local or S3 Parquet metadata reader.
         json: Saved footer metadata decoder.
         mo: Notebook tables and expandable details.
         overview: Explicit dataset and filter submission.
-        pq: Parquet footer reader.
     returns:
         Saved metadata dictionary for the selected dataset.
     """
     mo.stop(overview.value is None or not overview.value["path"])
     try:
-        _path = Path(overview.value["path"]).expanduser().resolve()
-        _footer = pq.read_metadata(_path)
+        _path = overview.value["path"]
+        _footer = dataset_footer(_path)
         dataset_metadata = json.loads((_footer.metadata or {}).get(b"saos.provenance", b"{}"))
         if not isinstance(dataset_metadata, dict):
             raise ValueError("Saved dataset metadata must be an object.")
@@ -198,7 +289,7 @@ def _(Path, json, mo, overview, pq):
                         for _name, _value in [
                             ("Git commit SHA", _implementation.get("git_commit_sha", "")),
                             ("Branch", _branch),
-                            ("Dataset file", _path.name),
+                             ("Dataset file", _path.rsplit("/", 1)[-1]),
                             ("Created at", dataset_metadata.get("created_at", "")),
                             ("Pipeline stage", dataset_metadata.get("stage", "")),
                             ("Storage", dataset_metadata.get("storage_type", "")),
@@ -211,7 +302,7 @@ def _(Path, json, mo, overview, pq):
                             ("Embedding model", _settings.get("embedding", {}).get("model", "")),
                             ("Basal model", _settings.get("system_one", {}).get("model", "")),
                         ])
-    except (OSError, ValueError, TypeError, AttributeError) as _error:
+    except Exception as _error:
         mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
     mo.vstack([
         mo.md("## Dataset metadata\nRecorded when this dataset was produced. Blank fields were not saved; "
@@ -229,42 +320,39 @@ def _(Path, json, mo, overview, pq):
 
 
 @app.cell
-def _(HISTORICAL_SCHEMAS, Path, SCHEMA, normalize_legacy_row, pl, pq):
+def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan_dataset):
     """Define narrow, lazy queries over the shared judgment schema.
 
     args:
         HISTORICAL_SCHEMAS: Compatible source-response and split-text layouts.
-        Path: Local filesystem path type.
         SCHEMA: Shared PyArrow judgment schema.
         normalize_legacy_row: In-memory adapter for historical source-response rows.
         pl: Polars query API.
-        pq: PyArrow Parquet metadata reader.
+        dataset_footer: Local or S3 Parquet metadata reader.
+        scan_dataset: Lazy scan for the selected path or S3 URI.
     returns:
         File validation and overview query builders.
     """
     def open_dataset(location):
-        """Validate one local file's footer and return a lazy scan.
+        """Validate one file's footer and return a lazy scan.
 
         args:
-            location: Explicit path, absolute or relative to the working directory.
+            location: Explicit local path or S3 URI.
         returns:
             Validated path and lazy Parquet scan.
         """
         if not location:
             raise ValueError("Select a dataset from the dropdown.")
-        path = Path(location.strip()).expanduser().absolute()
-        if not path.is_file():
-            raise ValueError("Enter the path to one existing local Parquet file.")
-        schema = pq.read_schema(path)
+        schema = dataset_footer(location).schema.to_arrow_schema()
         legacy = any(schema.equals(candidate, check_metadata=False) for candidate in HISTORICAL_SCHEMAS)
         if not legacy and not schema.equals(SCHEMA, check_metadata=False):
             raise ValueError("Incompatible Parquet schema: expected the SAOS judgment layout.")
-        dataset = pl.scan_parquet(path, glob=False)
+        dataset = scan_dataset(location)
         dataset = dataset.map_batches(
             normalize_batch, schema=pl.from_arrow(SCHEMA.empty_table()).schema,
             predicate_pushdown=False, projection_pushdown=False, slice_pushdown=False, streamable=True,
         )
-        return path, dataset
+        return location, dataset
 
     def normalize_batch(batch):
         """Refresh derived sections and adapt rows without rewriting the selected file.
@@ -391,7 +479,7 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
 
     args:
         mo: marimo UI and display functions.
-        open_dataset: Local file validator and lazy scanner.
+        open_dataset: Local or S3 file validator and lazy scanner.
         overview: Apply form.
         overview_queries: Lazy overview query builder.
         percentage_chart: Presence/absence chart renderer.
@@ -405,7 +493,7 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
         counts, outcomes, reasons, sample, matching_ids = pl.collect_all(
             overview_queries(dataset, overview.value), engine="streaming"
         )
-    except (OSError, RuntimeError, ValueError, pl.exceptions.PolarsError) as error:
+    except Exception as error:
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
 
     judgment_table = mo.ui.table(

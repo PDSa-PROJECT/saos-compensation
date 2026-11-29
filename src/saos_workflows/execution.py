@@ -1,4 +1,4 @@
-"""Run notebook stages with a selected local ZenML artifact-store root."""
+"""Run notebook stages on a scoped local-orchestrator ZenML stack."""
 
 import hashlib
 from pathlib import Path
@@ -6,6 +6,32 @@ from pathlib import Path
 from zenml.client import Client
 from zenml.enums import StackComponentType
 from zenml.utils.env_utils import temporary_environment
+
+
+def run_s3_stage(pipeline, parameters, stack_name):
+    """Run with an explicitly registered S3 stack without changing the default.
+
+    args:
+        pipeline: Decorated pipeline to execute synchronously.
+        parameters: Explicit submitted pipeline arguments.
+        stack_name: Exact name of an existing ZenML local-orchestrator S3 stack.
+    returns:
+        Completed ZenML pipeline run.
+    """
+    if not stack_name.strip():
+        raise ValueError("Enter the name of a registered ZenML S3 stack.")
+    client = Client()
+    stack = client.get_stack(stack_name.strip())
+    if stack.name != stack_name.strip():
+        raise ValueError("Enter the exact name of a registered ZenML S3 stack.")
+    stores = stack.components.get(StackComponentType.ARTIFACT_STORE, [])
+    orchestrators = stack.components.get(StackComponentType.ORCHESTRATOR, [])
+    if (len(stores) != 1 or stores[0].flavor_name != "s3"
+            or len(orchestrators) != 1 or orchestrators[0].flavor_name != "local"
+            or stack.components.get(StackComponentType.STEP_OPERATOR)):
+        raise ValueError("Choose an S3 artifact store with a local orchestrator and no step operator.")
+    with temporary_environment({"ZENML_ACTIVE_STACK_ID": str(stack.id)}):
+        return pipeline(**parameters)
 
 
 def run_local_stage(pipeline, parameters, output_directory):
