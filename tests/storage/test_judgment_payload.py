@@ -8,7 +8,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from saos_dataset.storage.parquet import SPLIT_SCHEMA, normalize_legacy_row, read_rows, write_rows
+from saos_dataset.storage.parquet import SCHEMA, SPLIT_SCHEMA, normalize_legacy_row, read_rows, write_rows
 from saos_workflows.pipelines.find_targets import find_target_rows
 
 
@@ -16,6 +16,9 @@ from saos_workflows.pipelines.find_targets import find_target_rows
     ("Sygnatura\nWYROK W IMIENIU RP\n100 zł.\nUZASADNIENIE\nPowody.",
      "WYROK W IMIENIU RP\n100 zł.\n", "UZASADNIENIE\nPowody."),
     ("Sygnatura\nZasądza 100 zł.\nOpis bez nagłówków.", None, None),
+    ("Sygnatura\nWYROK ZAOCZNY\nZasądza 100 zł.", "WYROK ZAOCZNY\nZasądza 100 zł.", None),
+    ("  wyrok\n100 zł.\n", "  wyrok\n100 zł.\n", None),
+    ("UZASADNIENIE\nPowody.", None, None),
     ("UZASADNIENIE\nPowody.\nWYROK\n100 zł.", None, None),
     ("Opis WYROK oraz UZASADNIENIE w środku zdania.", None, None),
 ])
@@ -46,6 +49,12 @@ def test_legacy_conversion_preserves_full_text_and_results(tmp_path, text, rulin
     path = tmp_path / "full-text.parquet"
     write_rows(path, [row])
     assert read_rows(path) == [row]
+    if ruling is not None and reasoning is None:
+        stale = {**row, "ruling_text": None}
+        stored = tmp_path / "earlier-null-sections.parquet"
+        pq.write_table(pa.Table.from_pylist([stale], schema=SCHEMA), stored)
+        assert read_rows(stored) == [row]
+        assert pq.read_table(stored)["ruling_text"].to_pylist() == [None]
     assert "source_payload" in json.loads(old["selected_record_json"])
 
 

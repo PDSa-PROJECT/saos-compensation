@@ -58,22 +58,26 @@ def split_judgment(text):
     args:
         text: Full normalized judgment text, or None.
     returns:
-        Heading-inclusive ruling/reasoning slices, or two nulls for missing/reversed headings.
+        Heading-inclusive slices; a lone ruling extends to the end with null reasoning.
     """
     if not text:
         return None, None
     ruling = re.search(r"^[ \t]*WYROK\b", text, re.I | re.M)
     reasoning = re.search(r"^[ \t]*UZASADNIENIE\b", text, re.I | re.M)
-    if ruling is None or reasoning is None or ruling.start() >= reasoning.start():
+    if ruling is None:
+        return None, None
+    if reasoning is None:
+        return text[ruling.start():], None
+    if ruling.start() >= reasoning.start():
         return None, None
     return text[ruling.start():reasoning.start()], text[reasoning.start():]
 
 
 def normalize_legacy_row(row):
-    """Adapt a historical row in memory without retaining the complete response.
+    """Refresh derived sections and adapt saved rows without retaining API responses.
 
     args:
-        row: Row using a historical source-response, full-text or split-text schema.
+        row: Row using a current or historical supported schema.
     returns:
         Current row preserving full text and saved results without the API response.
     """
@@ -179,4 +183,4 @@ def read_rows(path):
         return [normalize_legacy_row(row) for row in table.to_pylist()]
     if not table.schema.equals(SCHEMA, check_metadata=False):
         raise ValueError("Input judgment artifact has an incompatible column layout")
-    return table.to_pylist()
+    return [normalize_legacy_row(row) for row in table.to_pylist()]
