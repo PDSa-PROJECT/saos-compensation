@@ -72,7 +72,7 @@ def runner(monkeypatch):
         assert output_directory == "saos_datasets"
         return pipeline(**parameters)
 
-    monkeypatch.setattr("saos_workflows.local_execution.run_local_stage", run_local)
+    monkeypatch.setattr("saos_workflows.execution.run_local_stage", run_local)
     monkeypatch.setattr("saos_workflows.catalogue.list_stage_datasets", lambda stage: ({}, []))
     app = runpy.run_path(Path(__file__).resolve().parents[2] / "notebooks/run_pipeline.py")["app"]
     return app, calls, identifiers
@@ -126,10 +126,13 @@ def test_shared_output_selection_prepares_all_stages_without_running(runner, tmp
     """
     app, calls, _ = runner
     directory = str(tmp_path / "chosen output")
-    _, definitions = app.run(defs={"output_directory": SimpleNamespace(value=directory)})
+    _, definitions = app.run(defs={
+        "output_backend": SimpleNamespace(value="Local"), "output_directory": SimpleNamespace(value=directory),
+        "s3_stack": SimpleNamespace(value=""),
+    })
     assert calls == []
     for stage in ("collection", "target", "feature"):
-        assert definitions[f"{stage}_directory"] == directory
+        assert definitions[f"{stage}_directory"] == ("Local", directory)
         assert definitions[f"{stage}_form"].value is None
 
 
@@ -147,7 +150,7 @@ def test_collection_submission_prefills_but_does_not_run_targets(runner):
         "phrases": "zadośćuczynienie\n\nodszkodowanie", "max_records": 4,
         "timeout": 20.0, "drop_rejected": True,
     })
-    _, definitions = app.run(defs={"collection_form": form, "collection_directory": "saos_datasets"})
+    _, definitions = app.run(defs={"collection_form": form, "collection_directory": ("Local", "saos_datasets")})
     assert calls == [("collect_cases", {
         "start_date": "2020-01-01", "end_date": "2020-12-31",
         "phrases": ["zadośćuczynienie", "odszkodowanie"], "max_records": 4,
@@ -183,7 +186,7 @@ def test_existing_artifact_can_start_an_independent_stage(runner, stage, form_na
     form = SimpleNamespace(value={
         "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": "10", "drop_rejected": True,
     })
-    _, definitions = app.run(defs={form_name: form, form_name.replace("_form", "_directory"): "saos_datasets"})
+    _, definitions = app.run(defs={form_name: form, form_name.replace("_form", "_directory"): ("Local", "saos_datasets")})
     assert calls == [(stage, {
         "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": 10, "drop_rejected": True,
     })]
@@ -210,7 +213,7 @@ def test_invalid_submission_does_not_execute_or_offer_a_success(runner, changes)
     app, calls, _ = runner
     values = {"artifact_id": str(uuid4()), "config_dir": "configs/dataset/processing",
               "max_rows": "10", "drop_rejected": False, **changes}
-    _, definitions = app.run(defs={"target_form": SimpleNamespace(value=values), "target_directory": "saos_datasets"})
+    _, definitions = app.run(defs={"target_form": SimpleNamespace(value=values), "target_directory": ("Local", "saos_datasets")})
     assert calls == []
     assert definitions["target_result"] is None
     assert definitions["feature_form"].element.value["artifact_id"] is None
@@ -243,7 +246,48 @@ def test_pipeline_failure_has_no_successful_handoff(runner, monkeypatch):
         "artifact_id": str(uuid4()), "config_dir": "configs/dataset/processing",
         "max_rows": "", "drop_rejected": False,
     })
-    outputs, definitions = app.run(defs={"target_form": form, "target_directory": "saos_datasets"})
+    outputs, definitions = app.run(defs={"target_form": form, "target_directory": ("Local", "saos_datasets")})
     assert calls == []
     assert definitions["target_result"] is None
     assert "controlled inference failure" in "".join(getattr(output, "text", "") for output in outputs)
+
+
+def test_s3_destination_requires_stage_submission(runner, monkeypatch):
+    """Selecting S3 only prepares forms; submitting routes to the exact stack.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        monkeypatch: Substitute the scoped S3 runner.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+    runs = []
+
+    def run_s3(pipeline, parameters, stack_name):
+        """Route one submitted pipeline to its selected S3 stack.
+
+        args:
+            pipeline: Controlled stage.
+            parameters: Submitted stage arguments.
+            stack_name: Exact registered stack name.
+        returns:
+            Controlled completed run.
+        """
+        runs.append(stack_name)
+        return pipeline(**parameters)
+
+    monkeypatch.setattr("saos_workflows.execution.run_s3_stage", run_s3)
+    selection = {"output_backend": SimpleNamespace(value="S3"), "s3_stack": SimpleNamespace(value="saos-s3"),
+                 "output_directory": SimpleNamespace(value="saos_datasets")}
+    _, definitions = app.run(defs=selection)
+    assert runs == calls == []
+    assert all(definitions[f"{stage}_directory"] == ("S3", "saos-s3")
+               for stage in ("collection", "target", "feature"))
+    form = SimpleNamespace(value={
+        "start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+        "max_records": 4, "timeout": 20.0, "drop_rejected": False,
+    })
+    app.run(defs={**selection, "collection_form": form, "collection_directory": ("S3", "saos-s3")})
+    assert runs == ["saos-s3"]
+    assert [stage for stage, _ in calls] == ["collect_cases"]

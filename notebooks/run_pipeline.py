@@ -22,15 +22,15 @@ def _():
     from saos_workflows.pipelines.collect_cases import collect_cases
     from saos_workflows.pipelines.find_targets import find_targets
     from saos_workflows.pipelines.extract_features import extract_features
-    from saos_workflows.local_execution import run_local_stage
+    from saos_workflows.execution import run_local_stage, run_s3_stage
     from saos_workflows.progress import log_progress
     from saos_workflows.catalogue import list_stage_datasets
 
-    return Path, ThreadPoolExecutor, UUID, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, run_local_stage
+    return Path, ThreadPoolExecutor, UUID, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, run_local_stage, run_s3_stage
 
 
 @app.cell
-def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage):
+def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_stage):
     """Define shared submission validation, execution and result display.
 
     args:
@@ -40,6 +40,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage):
         log_progress: Immediately flushed terminal progress.
         mo: marimo display functions.
         run_local_stage: Scoped local artifact-store execution.
+        run_s3_stage: Scoped registered S3 stack execution.
     returns:
         Extraction parameter builder, stage executor and result renderer.
     """
@@ -71,21 +72,23 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage):
             "drop_rejected": values["drop_rejected"],
         }
 
-    def execute_stage(pipeline, stage, parameters, output_directory):
+    def execute_stage(pipeline, stage, parameters, destination):
         """Run one submitted stage outside marimo's event loop and resolve its output.
 
         args:
             pipeline: Existing decorated pipeline callable.
             stage: Pipeline name used to locate its published step output.
             parameters: Submitted and validated arguments.
-            output_directory: Shared local artifact-store root.
+            destination: Selected backend and its local root or ZenML stack name.
         returns:
             Completed run identity and created Parquet location, without table loading.
         """
         # Extraction steps use asyncio.run; isolate them from the notebook's event loop.
-        log_progress(stage, f"Starting; output root: {Path(output_directory).expanduser().resolve()}")
+        backend, location = destination
+        execute = run_local_stage if backend == "Local" else run_s3_stage
+        log_progress(stage, f"Starting; output destination ({backend}): {location}")
         with ThreadPoolExecutor(max_workers=1) as executor:
-            run = executor.submit(run_local_stage, pipeline, parameters, output_directory).result()
+            run = executor.submit(execute, pipeline, parameters, location).result()
         version = run.steps[f"{stage}_step"].outputs["output"][0]
         uri = version.load().uri
         log_progress(stage, f"Completed run {run.id}; artifact {version.id}; saved {uri}")
@@ -131,22 +134,40 @@ def _(mo):
     args:
         mo: marimo UI and display functions.
     returns:
-        Shared local output-directory selector.
+        Storage type, local directory and optional registered S3 stack selector.
     """
+    output_backend = mo.ui.dropdown(["Local", "S3"], value="Local", label="Output storage")
     output_directory = mo.ui.text(value="saos_datasets", label="Output directory for all three stages",
                                   full_width=True)
+    s3_stack = mo.ui.text(label="Registered ZenML S3 stack name", full_width=True)
     mo.vstack([
         mo.md("""
         # Run the judgment pipelines
 
-        Choose a local output root (absolute or relative to the working directory).
-        All three stages publish here through ZenML, which creates unique run
-        subdirectories containing dated, storage- and stage-named Parquet files. Editing this path resets stage
-        forms; submit each stage explicitly to run it.
+        Choose **Local** and enter a directory, or choose **S3** and enter the name of
+        a registered ZenML stack with an S3 artifact store and local orchestrator.
+        Editing the selected destination resets stage forms. Only submitting a stage starts it.
         """),
+        output_backend,
         output_directory,
+        s3_stack,
     ])
-    return (output_directory,)
+    return output_backend, output_directory, s3_stack
+
+
+@app.cell
+def _(output_backend, output_directory, s3_stack):
+    """Capture a destination without creating a stack or contacting S3.
+
+    args:
+        output_backend: Explicit Local/S3 selection.
+        output_directory: Local path input.
+        s3_stack: Registered stack name input.
+    returns:
+        Backend and destination shared by the three stage forms.
+    """
+    output_destination = (output_backend.value, output_directory.value if output_backend.value == "Local" else s3_stack.value)
+    return (output_destination,)
 
 
 @app.cell
@@ -202,16 +223,16 @@ def _(list_stage_datasets, mo):
 
 
 @app.cell
-def _(mo, output_directory):
+def _(mo, output_destination):
     """Present collection controls without executing requests on control changes.
 
     args:
         mo: marimo UI and display functions.
-        output_directory: Shared local output-directory selector.
+        output_destination: Shared backend and destination selection.
     returns:
         Submitted collection form.
     """
-    collection_directory = output_directory.value
+    collection_directory = output_destination
     collection_form = mo.ui.dictionary({
         "start_date": mo.ui.date(value="2020-01-01", label="First judgment date"),
         "end_date": mo.ui.date(value="2020-12-31", label="Last judgment date"),
@@ -242,7 +263,7 @@ def _(collect_cases, collection_directory, collection_form, execute_stage, mo, s
 
     args:
         collect_cases: Existing collection pipeline.
-        collection_directory: Output root captured when preparing the form.
+        collection_directory: Destination captured when preparing the form.
         collection_form: Explicit collection submission.
         execute_stage: Blocking stage execution with event-loop isolation.
         mo: marimo progress display.
@@ -272,7 +293,7 @@ def _(collect_cases, collection_directory, collection_form, execute_stage, mo, s
 
 
 @app.cell
-def _(catalogue_refresh, collection_result, dataset_selector, mo, output_directory):
+def _(catalogue_refresh, collection_result, dataset_selector, mo, output_destination):
     """Prepare target controls using the completed collection or an explicit UUID.
 
     args:
@@ -280,11 +301,11 @@ def _(catalogue_refresh, collection_result, dataset_selector, mo, output_directo
         collection_result: Optional completed collection summary.
         dataset_selector: Readable stage-specific dataset dropdown builder.
         mo: marimo UI and display functions.
-        output_directory: Shared local output-directory selector.
+        output_destination: Shared backend and destination selection.
     returns:
         Submitted target-extraction form.
     """
-    target_directory = output_directory.value
+    target_directory = output_destination
     _refresh = catalogue_refresh.value
     _selector, _notice = dataset_selector("collect_cases", collection_result)
     target_form = mo.ui.dictionary({
@@ -318,7 +339,7 @@ def _(execute_stage, extraction_parameters, find_targets, mo, show_result, targe
         find_targets: Existing target pipeline.
         mo: marimo progress display.
         show_result: Publication result display.
-        target_directory: Output root captured when preparing the form.
+        target_directory: Destination captured when preparing the form.
         target_form: Explicit target submission.
     returns:
         Completed target summary, or None on no submission or failure.
@@ -337,19 +358,19 @@ def _(execute_stage, extraction_parameters, find_targets, mo, show_result, targe
 
 
 @app.cell
-def _(catalogue_refresh, dataset_selector, mo, output_directory, target_result):
+def _(catalogue_refresh, dataset_selector, mo, output_destination, target_result):
     """Prepare feature controls without automatically launching the next stage.
 
     args:
         catalogue_refresh: Explicit catalogue refresh trigger.
         dataset_selector: Readable stage-specific dataset dropdown builder.
         mo: marimo UI and display functions.
-        output_directory: Shared local output-directory selector.
+        output_destination: Shared backend and destination selection.
         target_result: Optional completed target summary.
     returns:
         Submitted feature-extraction form.
     """
-    feature_directory = output_directory.value
+    feature_directory = output_destination
     _refresh = catalogue_refresh.value
     _selector, _notice = dataset_selector("find_targets", target_result)
     feature_form = mo.ui.dictionary({
@@ -382,7 +403,7 @@ def _(execute_stage, extract_features, extraction_parameters, feature_directory,
         execute_stage: Blocking stage execution with event-loop isolation.
         extract_features: Existing feature pipeline.
         extraction_parameters: Submitted configuration and ID validator.
-        feature_directory: Output root captured when preparing the form.
+        feature_directory: Destination captured when preparing the form.
         feature_form: Explicit feature submission.
         mo: marimo progress display.
         show_result: Publication result display.

@@ -5,9 +5,9 @@ import json
 
 import pyarrow.parquet as pq
 from zenml.client import Client
-from zenml.io import fileio
 
-from saos_dataset.storage.parquet import LEGACY_SCHEMA, SCHEMA
+from saos_dataset.storage.parquet import HISTORICAL_SCHEMAS, SCHEMA
+from saos_workflows.artifacts import open_artifact_file
 
 
 def list_stage_datasets(stage):
@@ -32,10 +32,10 @@ def list_stage_datasets(stage):
         for version in page.items:
             try:
                 reference = version.load()
-                with fileio.open(reference.uri, "rb") as source:
+                with open_artifact_file(version, reference) as source:
                     footer = pq.read_metadata(source)
                 if not any(footer.schema.to_arrow_schema().equals(schema, check_metadata=False)
-                           for schema in (SCHEMA, LEGACY_SCHEMA)):
+                           for schema in (SCHEMA, *HISTORICAL_SCHEMAS)):
                     raise ValueError("Incompatible judgment schema")
                 provenance = json.loads((footer.metadata or {}).get(b"saos.provenance", b"{}"))
                 if provenance.get("stage", stage) != stage:
