@@ -87,8 +87,9 @@ PLN_UNIT = r"(?:PLN|zł|złot(?:y|ego|emu|ym|e|ych|ymi)|złotówk(?:a|i|ę|ą|o|
 CURRENCY = re.compile(rf"\b{PLN_UNIT}\b", re.IGNORECASE)
 
 AMOUNT_NUMBER = (
+    r"(?:[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?(?![0-9,])|"
     r"(?:[0-9]{1,3}(?:(?:[ \u00a0\u202f]|\.[ \u00a0\u202f]*)[0-9]{3})+|[0-9]+)"
-    r"(?:,[0-9]+)?"
+    r"(?:,[0-9]+)?)"
 )
 AMOUNT_SCALE = (
     r"(?:tys\.?|tysiąc|tysiące|tysięcy"
@@ -128,8 +129,11 @@ def amount_in_pln(match):
     previous_scale = None
     scaled = False
     for part in AMOUNT_PART.finditer(match["amount"]):
-        number = re.sub(r"[ .\u00a0\u202f]", "", part["number"]).replace(",", ".")
         scale = (part["scale"] or "").lower()
+        if not scale and re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?", part["number"]):
+            number = part["number"].replace(",", "")
+        else:
+            number = re.sub(r"[ .\u00a0\u202f]", "", part["number"]).replace(",", ".")
         scaled = scaled or bool(scale)
         if scale.startswith("tys"):
             multiplier = 1_000
