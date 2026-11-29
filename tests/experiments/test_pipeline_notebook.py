@@ -59,6 +59,21 @@ def runner(monkeypatch):
     for stage in stages:
         module = import_module(f"saos_workflows.pipelines.{stage}")
         monkeypatch.setattr(module, stage, partial(pipeline, stage))
+    def run_local(pipeline, parameters, output_directory):
+        """Check the shared directory without registering real test stacks.
+
+        args:
+            pipeline: Controlled stage callable.
+            parameters: Submitted pipeline arguments.
+            output_directory: Directory selected at the top of the notebook.
+        returns:
+            Controlled completed run.
+        """
+        assert output_directory == "saos_datasets"
+        return pipeline(**parameters)
+
+    monkeypatch.setattr("saos_workflows.local_execution.run_local_stage", run_local)
+    monkeypatch.setattr("saos_workflows.catalogue.list_stage_datasets", lambda stage: ({}, []))
     app = runpy.run_path(Path(__file__).resolve().parents[2] / "notebooks/run_pipeline.py")["app"]
     return app, calls, identifiers
 
@@ -79,6 +94,45 @@ def test_opening_notebook_does_not_run_pipelines(runner):
     assert definitions["feature_form"].value is None
 
 
+def test_saved_dataset_dropdowns_keep_exact_ids_without_running(runner, monkeypatch):
+    """Offer stage-specific saved datasets and keep selection separate from submission.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        monkeypatch: Saved dataset catalogue replacement.
+    returns:
+        None.
+    """
+    app, calls, identifiers = runner
+    monkeypatch.setattr("saos_workflows.catalogue.list_stage_datasets",
+                        lambda stage: ({f"2026-11-29 | local | {stage} | 30 rows": identifiers[stage]}, []))
+    _, definitions = app.run()
+    selector, _ = definitions["dataset_selector"]("collect_cases", None)
+    selector._update(["2026-11-29 | local | collect_cases | 30 rows"])
+    assert selector.value == identifiers["collect_cases"]
+    assert definitions["target_form"].value is None
+    assert definitions["feature_form"].value is None
+    assert calls == []
+
+
+def test_shared_output_selection_prepares_all_stages_without_running(runner, tmp_path):
+    """Route a custom root to all forms without implicitly executing stages.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        tmp_path: Custom local root containing a space.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+    directory = str(tmp_path / "chosen output")
+    _, definitions = app.run(defs={"output_directory": SimpleNamespace(value=directory)})
+    assert calls == []
+    for stage in ("collection", "target", "feature"):
+        assert definitions[f"{stage}_directory"] == directory
+        assert definitions[f"{stage}_form"].value is None
+
+
 def test_collection_submission_prefills_but_does_not_run_targets(runner):
     """Run exactly one collection and expose the actual created filename and UUID.
 
@@ -93,7 +147,7 @@ def test_collection_submission_prefills_but_does_not_run_targets(runner):
         "phrases": "zadośćuczynienie\n\nodszkodowanie", "max_records": 4,
         "timeout": 20.0, "drop_rejected": True,
     })
-    _, definitions = app.run(defs={"collection_form": form})
+    _, definitions = app.run(defs={"collection_form": form, "collection_directory": "saos_datasets"})
     assert calls == [("collect_cases", {
         "start_date": "2020-01-01", "end_date": "2020-12-31",
         "phrases": ["zadośćuczynienie", "odszkodowanie"], "max_records": 4,
@@ -129,7 +183,7 @@ def test_existing_artifact_can_start_an_independent_stage(runner, stage, form_na
     form = SimpleNamespace(value={
         "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": "10", "drop_rejected": True,
     })
-    _, definitions = app.run(defs={form_name: form})
+    _, definitions = app.run(defs={form_name: form, form_name.replace("_form", "_directory"): "saos_datasets"})
     assert calls == [(stage, {
         "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": 10, "drop_rejected": True,
     })]
@@ -156,10 +210,10 @@ def test_invalid_submission_does_not_execute_or_offer_a_success(runner, changes)
     app, calls, _ = runner
     values = {"artifact_id": str(uuid4()), "config_dir": "configs/dataset/processing",
               "max_rows": "10", "drop_rejected": False, **changes}
-    _, definitions = app.run(defs={"target_form": SimpleNamespace(value=values)})
+    _, definitions = app.run(defs={"target_form": SimpleNamespace(value=values), "target_directory": "saos_datasets"})
     assert calls == []
     assert definitions["target_result"] is None
-    assert definitions["feature_form"].element.value["artifact_id"] == ""
+    assert definitions["feature_form"].element.value["artifact_id"] is None
 
 
 def test_pipeline_failure_has_no_successful_handoff(runner, monkeypatch):
@@ -189,7 +243,7 @@ def test_pipeline_failure_has_no_successful_handoff(runner, monkeypatch):
         "artifact_id": str(uuid4()), "config_dir": "configs/dataset/processing",
         "max_rows": "", "drop_rejected": False,
     })
-    outputs, definitions = app.run(defs={"target_form": form})
+    outputs, definitions = app.run(defs={"target_form": form, "target_directory": "saos_datasets"})
     assert calls == []
     assert definitions["target_result"] is None
     assert "controlled inference failure" in "".join(getattr(output, "text", "") for output in outputs)

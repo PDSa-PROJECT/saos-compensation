@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.2"
-app = marimo.App(width="medium")
+app = marimo.App(width="full")
 
 
 @app.cell
@@ -14,28 +14,130 @@ def _():
         Libraries and the existing judgment schema.
     """
     import json
+    from datetime import datetime, timezone
     from pathlib import Path
 
     import marimo as mo
     import polars as pl
     import pyarrow.parquet as pq
 
-    from saos_dataset.storage.parquet import SCHEMA
+    from saos_dataset.storage.parquet import LEGACY_SCHEMA, SCHEMA
 
-    return Path, SCHEMA, json, mo, pl, pq
+    return LEGACY_SCHEMA, Path, SCHEMA, datetime, json, mo, pl, pq, timezone
 
 
 @app.cell
 def _(mo):
+    """Choose a directory supplied at launch or entered in the browser.
+
+    args:
+        mo: marimo UI and command-line arguments.
+    returns:
+        Submitted directory selector and initial launch directory.
+    """
+    initial_directory = str(mo.cli_args().get("directory") or "saos_datasets")
+    directory_form = mo.ui.text(value=initial_directory, label="Dataset directory", full_width=True).form(
+        submit_button_label="Browse / refresh"
+    )
+    mo.vstack([
+        mo.md("# Explore judgment data\nChoose a directory, then select a saved dataset below."),
+        directory_form,
+    ])
+    return directory_form, initial_directory
+
+
+@app.cell
+def _(datetime, json, pq, timezone):
+    """Describe saved datasets using footer metadata rather than judgment rows.
+
+    args:
+        datetime: Timestamp parsing and formatting.
+        json: Provenance decoder.
+        pq: Parquet footer reader.
+        timezone: Explicit UTC display timezone.
+    returns:
+        Dataset label builder with a chronological sort key.
+    """
+    def describe_dataset(path):
+        """Build a readable label for current and legacy managed artifacts.
+
+        args:
+            path: Local Parquet file to describe.
+        returns:
+            Timestamp sort key and human-readable label.
+        """
+        modified = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        stage = next((name.removesuffix("_step") for name in path.parts
+                      if name in {"collect_cases_step", "find_targets_step", "extract_features_step"}), "dataset")
+        try:
+            footer = pq.read_metadata(path)
+            provenance = json.loads((footer.metadata or {}).get(b"saos.provenance", b"{}"))
+            created = datetime.fromisoformat(provenance["created_at"]) if provenance.get("created_at") else modified
+            stage = provenance.get("stage", stage)
+            storage = provenance.get("storage_type", "local")
+            time_note = "" if provenance.get("created_at") else " (file time)"
+            parameters = provenance.get("judgment_date_range") or provenance.get("parameters", {})
+            bounds = ""
+            if parameters.get("start_date") and parameters.get("end_date"):
+                bounds = f" | judgments {parameters['start_date']} to {parameters['end_date']}"
+            label = (f"{created.astimezone(timezone.utc):%Y-%m-%d %H:%M:%S} UTC{time_note}"
+                     f" | {storage} | {stage} | {footer.num_rows:,} rows{bounds}")
+            return created.timestamp(), label
+        except (OSError, ValueError, TypeError, AttributeError) as error:
+            return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | local | {stage} | unreadable: {error}"
+
+    return (describe_dataset,)
+
+
+@app.cell
+def _(Path, describe_dataset, directory_form, initial_directory, mo):
+    """List nested Parquet files newest first using readable footer summaries.
+
+    args:
+        Path: Local filesystem path type.
+        describe_dataset: Footer-based label and timestamp builder.
+        directory_form: Explicit directory or refresh submission.
+        initial_directory: Directory supplied at launch.
+        mo: marimo error display and execution control.
+    returns:
+        Human-readable labels mapped to absolute dataset paths.
+    """
+    dataset_files = {}
+    try:
+        _location = directory_form.value if directory_form.value is not None else initial_directory
+        if not _location.strip():
+            raise ValueError("Choose a dataset directory.")
+        _root = Path(_location).expanduser().resolve()
+        if not _root.is_dir():
+            raise ValueError(f"Dataset directory does not exist: {_root}")
+        _entries = [(describe_dataset(_file), str(_file))
+                    for _file in sorted(_root.rglob("*.parquet")) if _file.is_file()]
+        for (_timestamp, _label), _path in sorted(_entries, key=lambda item: item[0][0], reverse=True):
+            _unique_label = _label
+            _number = 2
+            while _unique_label in dataset_files:
+                _unique_label = f"{_label} (#{_number})"
+                _number += 1
+            dataset_files[_unique_label] = _path
+        if not dataset_files:
+            raise ValueError(f"No Parquet files found under {_root}. Run collection, then click Browse / refresh.")
+    except (OSError, ValueError) as _error:
+        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="warn"))
+    return (dataset_files,)
+
+
+@app.cell
+def _(dataset_files, mo):
     """Present the local file and overview controls as one submitted form.
 
     args:
+        dataset_files: Readable labels and paths found under the chosen directory.
         mo: marimo UI and display functions.
     returns:
         Apply form for the overview.
     """
     overview = mo.ui.dictionary({
-        "path": mo.ui.text(label="Local Parquet path", full_width=True),
+        "path": mo.ui.dropdown(dataset_files, label="Dataset — newest first", full_width=True),
         "selection": mo.ui.dropdown(
             ["Any", "selected", "filtered", "rejected"], value="Any", label="Selection"
         ),
@@ -45,12 +147,13 @@ def _(mo):
         "amount": mo.ui.dropdown(
             ["Any", "Missing", "Zero", "Positive"], value="Any", label="Target amount (PLN)"
         ),
-        "reason": mo.ui.text(label="Selection reason contains (case-sensitive)"),
+        "reason": mo.ui.text(label="Rejection reason contains (case-sensitive)"),
+        "page": mo.ui.number(start=1, step=1, value=1, label="Page (filtered rows)"),
+        "page_size": mo.ui.number(start=1, step=1, value=50, label="Rows per page"),
     }).form(submit_button_label="Apply")
     mo.vstack([
         mo.md("""
-        # Explore judgment data
-        Enter the path to one local SAOS Parquet file, set filters, and click
+        Select a saved Parquet dataset, set filters, and click
         **Apply**. This notebook only reads saved data; it cannot run a pipeline.
         """),
         overview,
@@ -59,10 +162,74 @@ def _(mo):
 
 
 @app.cell
-def _(Path, SCHEMA, pl, pq):
+def _(Path, json, mo, overview, pq):
+    """Show the selected artifact's recorded provenance before judgment tables.
+
+    args:
+        Path: Selected local file path handling.
+        json: Saved footer metadata decoder.
+        mo: Notebook tables and expandable details.
+        overview: Explicit dataset and filter submission.
+        pq: Parquet footer reader.
+    returns:
+        Saved metadata dictionary for the selected dataset.
+    """
+    mo.stop(overview.value is None or not overview.value["path"])
+    try:
+        _path = Path(overview.value["path"]).expanduser().resolve()
+        _footer = pq.read_metadata(_path)
+        dataset_metadata = json.loads((_footer.metadata or {}).get(b"saos.provenance", b"{}"))
+        if not isinstance(dataset_metadata, dict):
+            raise ValueError("Saved dataset metadata must be an object.")
+        _implementation = dataset_metadata.get("implementation") or {}
+        _settings = dataset_metadata.get("extraction_settings") or {}
+        _dates = dataset_metadata.get("judgment_date_range") or {}
+        _branch = _implementation.get("git_branch", "")
+        if "git_branch" in _implementation and _branch is None:
+            _branch = "Detached HEAD"
+        _details = []
+        if _implementation.get("docker_image_tag"):
+            _details.append({"Field": "Docker image", "Value": _implementation["docker_image_tag"]})
+        _details.extend({"Field": _name, "Value": str(_value) if _value is not None else ""}
+                        for _name, _value in [
+                            ("Git commit SHA", _implementation.get("git_commit_sha", "")),
+                            ("Branch", _branch),
+                            ("Dataset file", _path.name),
+                            ("Created at", dataset_metadata.get("created_at", "")),
+                            ("Pipeline stage", dataset_metadata.get("stage", "")),
+                            ("Storage", dataset_metadata.get("storage_type", "")),
+                            ("Earliest judgment date", _dates.get("start_date", "")),
+                            ("Latest judgment date", _dates.get("end_date", "")),
+                            ("Rows (whole dataset)", _footer.num_rows),
+                            ("Columns", len(_footer.schema.names)),
+                            ("Metadata version", dataset_metadata.get("metadata_version", "")),
+                            ("Extractor version", _settings.get("version", "")),
+                            ("Embedding model", _settings.get("embedding", {}).get("model", "")),
+                            ("Basal model", _settings.get("system_one", {}).get("model", "")),
+                        ])
+    except (OSError, ValueError, TypeError, AttributeError) as _error:
+        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
+    mo.vstack([
+        mo.md("## Dataset metadata\nRecorded when this dataset was produced. Blank fields were not saved; "
+              "they are not inferred from the current checkout."),
+        mo.ui.table(_details, selection=None, pagination=False, show_data_types=False,
+                    wrapped_columns=["Value"]),
+        mo.accordion({
+            "Run parameters": mo.json(dataset_metadata.get("parameters") or {}),
+            "Upstream artifact versions": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
+            "Extraction configuration": mo.json(_settings),
+            "All saved metadata": mo.json(dataset_metadata),
+        }),
+    ])
+    return (dataset_metadata,)
+
+
+@app.cell
+def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
     """Define narrow, lazy queries over the shared judgment schema.
 
     args:
+        LEGACY_SCHEMA: Compatible original column layout.
         Path: Local filesystem path type.
         SCHEMA: Shared PyArrow judgment schema.
         pl: Polars query API.
@@ -78,15 +245,22 @@ def _(Path, SCHEMA, pl, pq):
         returns:
             Validated path and lazy Parquet scan.
         """
+        if not location:
+            raise ValueError("Select a dataset from the dropdown.")
         path = Path(location.strip()).expanduser().absolute()
         if not path.is_file():
             raise ValueError("Enter the path to one existing local Parquet file.")
-        if not pq.read_schema(path).equals(SCHEMA, check_metadata=False):
+        schema = pq.read_schema(path)
+        legacy = schema.equals(LEGACY_SCHEMA, check_metadata=False)
+        if not legacy and not schema.equals(SCHEMA, check_metadata=False):
             raise ValueError("Incompatible Parquet schema: expected the SAOS judgment layout.")
-        return path, pl.scan_parquet(path, glob=False)
+        dataset = pl.scan_parquet(path, glob=False)
+        if legacy:
+            dataset = dataset.rename({"selection_reason": "rejection_reason"})
+        return path, dataset
 
     def overview_queries(dataset, filters):
-        """Build summaries and a review sample without projecting large columns.
+        """Build summaries and a sample with compact indicators for large fields.
 
         args:
             dataset: Validated lazy scan.
@@ -94,9 +268,7 @@ def _(Path, SCHEMA, pl, pq):
         returns:
             Lazy counts, selection/eligibility breakdown, reasons and sample queries.
         """
-        rows = dataset.select(
-            "saos_id", "selection_status", "selection_reason", "target_total_pln", "eligible"
-        )
+        rows = dataset
         eligible = pl.col("eligible")
         amount = pl.col("target_total_pln")
         if filters["selection"] != "Any":
@@ -112,7 +284,7 @@ def _(Path, SCHEMA, pl, pq):
                 "Missing": amount.is_null(), "Zero": amount.eq(0), "Positive": amount.gt(0),
             }[filters["amount"]])
         if reason := filters["reason"].strip():
-            rows = rows.filter(pl.col("selection_reason").str.contains(reason, literal=True))
+            rows = rows.filter(pl.col("rejection_reason").str.contains(reason, literal=True))
 
         counts = rows.select(
             pl.len().alias("judgments"),
@@ -124,12 +296,22 @@ def _(Path, SCHEMA, pl, pq):
             .sort(["selection_status", "eligible"]).limit(20)
         )
         reasons = (
-            rows.filter(pl.col("selection_reason").is_not_null())
-            .group_by("selection_reason").len(name="judgments")
-            .sort(["judgments", "selection_reason"], descending=[True, False]).limit(10)
+            rows.filter(pl.col("rejection_reason").is_not_null())
+            .group_by("rejection_reason").len(name="judgments")
+            .sort(["judgments", "rejection_reason"], descending=[True, False]).limit(10)
         )
         # Preserve exact decimals and 64-bit IDs when displaying the sample in the browser.
-        sample = rows.limit(50).with_columns(amount.cast(pl.String), pl.col("saos_id").cast(pl.String))
+        page = int(filters.get("page", 1))
+        page_size = int(filters.get("page_size", 50))
+        if page < 1 or page_size < 1:
+            raise ValueError("Page and rows per page must be positive integers.")
+        sample = rows.slice((page - 1) * page_size, page_size).with_columns(
+            amount.cast(pl.String), pl.col("saos_id").cast(pl.String),
+            *[pl.when(pl.col(name).str.len_chars() > 100)
+              .then(pl.col(name).str.slice(0, 100) + pl.lit("…"))
+              .otherwise(pl.col(name).fill_null("")).alias(name)
+              for name in ("source_json", "selected_record_json", "judgment_text", "target_json", "features_json")],
+        )
         return counts, outcomes, reasons, sample
 
     return open_dataset, overview_queries
@@ -146,7 +328,7 @@ def _(mo, open_dataset, overview, overview_queries, pl):
         overview_queries: Lazy overview query builder.
         pl: Polars query API.
     returns:
-        Lazy scan for follow-up judgment inspection.
+        Lazy scan and selectable compact table for follow-up judgment inspection.
     """
     mo.stop(overview.value is None)
     try:
@@ -157,34 +339,86 @@ def _(mo, open_dataset, overview, overview_queries, pl):
     except (OSError, RuntimeError, ValueError, pl.exceptions.PolarsError) as error:
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
 
+    judgment_table = mo.ui.table(
+        sample, selection="single",
+        text_justify_columns={name: "center" for name in sample.columns},
+        wrapped_columns=sample.columns,
+    )
     mo.vstack([
+        mo.Html("""
+        <style>
+        .dataset-path pre {
+            white-space: pre-wrap !important;
+            overflow-wrap: anywhere !important;
+            font-size: 16px !important;
+        }
+        marimo-table {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            overflow-x: auto;
+        }
+        marimo-table table {
+            table-layout: fixed !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        marimo-table th, marimo-table td {
+            width: auto !important;
+            min-width: 0 !important;
+            font-size: 16px !important;
+            line-height: 1.5 !important;
+            text-align: center !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+        }
+        marimo-table th *, marimo-table td * {
+            font-size: inherit !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            max-width: 100%;
+        }
+        </style>
+        """),
         mo.md("## Filtered overview"),
-        mo.plain_text(str(path)),
+        mo.Html("<div class='dataset-path' style='min-width:0;max-width:100%'>"
+                + mo.plain_text(str(path)).text + "</div>"),
         mo.ui.table(counts, selection=None),
         mo.md("### Selection and eligibility (unset means not evaluated)"),
         mo.ui.table(outcomes, selection=None),
-        mo.md("### Top 10 selection reasons"),
+        mo.md("### Top 10 rejection reasons"),
         mo.ui.table(reasons, selection=None),
-        mo.md("### First 50 matching judgments (not a random sample)"),
-        mo.ui.table(sample, selection=None),
-    ])
-    return (dataset,)
+        mo.md(f"### Matching judgments — page {overview.value.get('page', 1)} "
+              f"of {max(1, (counts['judgments'][0] + int(overview.value.get('page_size', 50)) - 1) // int(overview.value.get('page_size', 50)))}"),
+        mo.md("Change **Page** or **Rows per page** above, then click **Apply**. Rows follow file order."),
+        mo.md("All stored columns are shown. Text/JSON cells preview the first 100 characters. "
+              "Select a row, then click **Inspect judgment** below to read its full contents."),
+        judgment_table.style({"width": "100%", "max-width": "100%", "min-width": "0", "overflow-x": "auto"}),
+    ]).style({"width": "100%", "max-width": "100%", "min-width": "0"})
+    return dataset, judgment_table
 
 
 @app.cell
-def _(dataset, mo):
+def _(dataset, judgment_table, mo):
     """Offer a fresh detail form after every successful Apply.
 
     args:
         dataset: Lazy scan of the applied file.
+        judgment_table: Single-row selection from the compact overview.
         mo: marimo UI and display functions.
     returns:
         Run form for the single-judgment lookup.
     """
     mo.stop(dataset is None)
-    judgment = mo.ui.text(label="SAOS judgment ID").form(submit_button_label="Run")
+    _selected = judgment_table.value
+    _identifier = str(_selected["saos_id"][0]) if len(_selected) else ""
+    judgment = mo.ui.text(value=_identifier, label="Judgment ID — selected above, or enter another").form(
+        submit_button_label="Inspect judgment"
+    )
     mo.vstack([
-        mo.md("## Inspect one judgment\nLookup uses the applied file, independent of overview filters."),
+        mo.md("## Inspect one judgment\nSelect a row above or enter an ID. "
+              "Full text and JSON are loaded only when you click **Inspect judgment**."),
         judgment,
     ])
     return (judgment,)
@@ -211,12 +445,14 @@ def _(dataset, json, judgment, mo, pl):
         identifier = int(entered_id)
         result = (
             dataset.filter(pl.col("saos_id") == identifier)
-            .drop("selected_record_json").limit(1).collect(engine="streaming")
+            .limit(1).collect(engine="streaming")
         )
         mo.stop(result.is_empty(), mo.callout(f"Judgment {identifier} is not in the applied file."))
         row = result.row(0, named=True)
         text = row.pop("judgment_text")
         source = json.loads(row.pop("source_json"))
+        selected_json = row.pop("selected_record_json")
+        selected_record = None if selected_json is None else json.loads(selected_json)
         target_json = row.pop("target_json")
         features_json = row.pop("features_json")
         target = None if target_json is None else json.loads(target_json)
@@ -232,6 +468,7 @@ def _(dataset, json, judgment, mo, pl):
         mo.ui.tabs({
             "Judgment text": mo.plain_text(text) if text is not None else mo.md("No normalized text."),
             "SAOS response": mo.json(source),
+            "Selected record": mo.json(selected_record) if selected_record is not None else mo.md("No selected record."),
             "Target": mo.json(target) if target is not None else mo.md("No saved target details."),
             "Features and evidence": mo.vstack([
                 mo.md("Saved spans and reviews refer to the same judgment text by `start`/`end` offsets. "

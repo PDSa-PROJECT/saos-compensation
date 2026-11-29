@@ -56,6 +56,10 @@ The local artifact store and exact-version handoffs were verified across all thr
 
 ## Run stages in the browser
 
+Both notebooks default to Marimo's built-in dark theme through `[tool.marimo.display]` in `pyproject.toml`. Restart running notebook servers after changing this setting.
+
+Live progress is printed and flushed to the terminal where marimo was launched: stage starts, court/search pages, judgment IDs and counters, selection/extraction outcomes, worker startup, publication counts, completed artifact paths and failures. Workflow progress writes to the original process error stream so notebook output capture does not hide it. It requires no debug flag and creates no separate log file.
+
 `notebooks/run_pipeline.py` launches the existing pipelines through three separate submitted forms. From the project root on macOS:
 
 ```bash
@@ -63,17 +67,17 @@ uv sync --locked --group exploration --extra pytorch-macos
 uv run --no-sync marimo run notebooks/run_pipeline.py
 ```
 
-ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. The active ZenML stack manages output directories. Optional model/runtime overrides can still be supplied through the application's existing settings loader as described in `.env.example`.
+ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. Select the shared **Output directory for all three stages** at the top (default `saos_datasets` under the directory where the notebook command was launched). Absolute paths, `~` and paths relative to the working directory are supported. On stage submission, the runner registers or reuses a local artifact store for that root and a stack using the other active components. That stack is selected only during execution; the default active stack is preserved. Optional model/runtime overrides can still be supplied through the application's existing settings loader as described in `.env.example`.
 
 1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
-2. After successful publication, the target form receives the exact collection artifact UUID. Choose a processing configuration directory and row controls, then click **Find targets**.
-3. The feature form receives the exact target artifact UUID and the preceding configuration directory. Adjust its settings if needed and click **Extract features**.
+2. Select a saved collection dataset in the target form, or use the automatically selected newly completed collection. Choose a processing configuration directory and row controls, then click **Find targets**.
+3. Select a saved target-extraction dataset in the feature form, or use the automatically selected newly completed target output. Adjust its settings if needed and click **Extract features**.
 
-You may instead paste an existing exact artifact UUID into either extraction form without running earlier stages. Configuration directories must contain `process.yaml`, `basal.yaml`, `features.yaml` and `targets.yaml`; YAML values and runtime overrides are resolved by the existing loaders. Extraction forms initially limit work to ten rows; clear the limit to process all input rows. Collection initially caps fetched records at four. Failed submissions display the error and do not offer a successful output handoff.
+Input dropdowns list registered datasets from the current ZenML project, newest first, with date/time, storage type, producing stage, row count and available judgment date bounds. Targets list only collection outputs; features list only target outputs. Exact artifact-version UUIDs remain internal. **Refresh saved datasets** reloads both lists and resets their submissions without starting work. Discovery reads footers only and reports unavailable artifacts explicitly. Saved inputs can be used without running earlier stages, including inputs outside the newly selected output root. Configuration directories must contain `process.yaml`, `basal.yaml`, `features.yaml` and `targets.yaml`; YAML values and runtime overrides are resolved by the existing loaders. Extraction forms initially limit work to ten rows; clear the limit to process all input rows. Collection initially caps fetched records at four. Failed submissions display the error and do not offer a successful output handoff.
 
-Each completed stage displays its run name/ID, artifact-version UUID, output directory, filename (`data.parquet`) and complete Parquet path. Paste that path into the exploration notebook. This runner selects managed artifacts rather than importing arbitrary local files or choosing custom output filenames.
+Each completed stage displays its run name/ID, artifact-version UUID, output directory, dated filename and complete Parquet path. Browse the selected output root in the exploration notebook to choose a dataset by its readable label. ZenML creates unique stage/run subdirectories below the chosen root; existing outputs stay at their original locations and remain addressable by artifact UUID.
 
-Opening the app and editing controls do not run a pipeline. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
+Opening the app and editing controls do not run a pipeline. Changing the shared output root rebuilds all three forms with no pending submission. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
 
 ## Explore local Parquet in the browser
 
@@ -84,25 +88,17 @@ uv sync --locked --group exploration
 uv run --no-sync marimo edit notebooks/explore_dataset.py
 # Or, for the interactive app only:
 uv run --no-sync marimo run notebooks/explore_dataset.py
+# Or select another dataset root at launch:
+uv run --no-sync marimo run notebooks/explore_dataset.py -- --directory /path/to/saos_datasets
 ```
 
-Enter the path to one existing local judgment Parquet file (absolute or relative to the working directory). For a local ZenML output, copy the **artifact version UUID**, not the artifact name or run ID. In the same ZenML environment that produced the output, resolve that exact version without running a pipeline or loading any rows:
+The notebook defaults to `saos_datasets` under the launch working directory. Pass `--directory` after `--`, or enter a root in **Dataset directory** and click **Browse / refresh**. It recursively lists Parquet files, including ZenML's nested stage/run folders, newest first. Dropdown labels show creation time in UTC, storage type, stage, row count and configured judgment date bounds when available. Legacy files use modification time explicitly marked `file time`; their paths stay unchanged. Identical labels receive numbered suffixes so no dataset disappears. Discovery reads only Parquet footers, not judgment rows. **Apply** validates the selected schema and reads its overview. No file-path copying or artifact UUID lookup is needed; refresh after new runs complete. Missing/empty directories and unreadable files have explanatory feedback. S3 browsing is out of scope for this notebook.
 
-```python
-from uuid import UUID
+- Click **Apply** to read the selected file and run its overview with the current filters. Selection, eligibility, amount category, and rejection reason are filterable. Unset eligibility means not evaluated; a missing amount is not a zero award. Results show filtered counts, the top ten rejection reasons, and one page of matching rows in file order. **Page** and **Rows per page** default to 1 and 50; increase either and click Apply to inspect later rows or larger pages. The page heading shows the total number of pages. A new Apply clears the previous judgment lookup.
+- **Dataset metadata** appears before judgment tables after Apply: Docker image when recorded, commit SHA, branch, filename, creation time, stage, storage, earliest/latest judgment dates, total rows/columns, metadata/extractor versions and model names. Dropdowns prefer these actual date bounds and fall back to saved query dates for older files. Expandable sections show run parameters, upstream artifact IDs, extraction settings and all saved provenance. Missing historical fields stay blank; the viewer never substitutes current-checkout identity. Detached HEAD is labeled explicitly when recorded.
+- The full-width sample table shows all ten stored columns with centered, wrapped 16-pixel text. Tables use available container width, break long tokens and contain any remaining horizontal overflow internally. The displayed file path also wraps. Text/JSON fields show their first 100 characters, followed by `…` when truncated; missing fields are blank. Select one row, then click **Inspect judgment** in the next cell for full text and JSON. Manual ID lookup remains available. Selecting another row resets the inspection form. Inspection does not run extraction.
 
-from zenml.client import Client
-
-version = Client().get_artifact_version(UUID("<artifact-version-uuid>"))
-print(version.load().uri)  # For these workflow outputs, the local data.parquet path.
-```
-
-Paste the path into the notebook; it does not look up versions or select the latest one. S3 paths are out of scope for this notebook.
-
-- Click **Apply** to read the selected file and run its overview with the current filters. Selection, eligibility, amount category, and selection reason are filterable. Unset eligibility means not evaluated; a missing amount is not a zero award. Results show filtered counts, the top ten selection reasons, and up to 50 matching rows in file order (not a random sample). A new Apply clears the previous judgment lookup.
-- Enter a **SAOS judgment ID** and click **Run** to inspect one row from the applied file, independently of the overview filters. This is where the notebook reads the normalized text and saved source, target, and feature JSON. Stage-specific target/feature statuses and reasons are in those JSON payloads, not scalar overview columns. Evidence and reviews retain their saved offsets and individual scores; the notebook does not compute new scores or call SAOS or a model.
-
-The overview only projects scalar columns. For example, a bounded sample can be collected without reading judgment text or decoding JSON:
+Summary queries use scalar fields; the bounded sample also checks text/JSON availability without decoding or displaying payloads. For custom scalar-only queries, a bounded sample can be collected without reading judgment text:
 
 ```python
 import polars as pl
