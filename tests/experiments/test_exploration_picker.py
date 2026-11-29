@@ -2,6 +2,7 @@
 
 import os
 import json
+from decimal import Decimal
 from pathlib import Path
 import runpy
 from types import SimpleNamespace
@@ -76,6 +77,12 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
         "selection_status": "selected", "rejection_reason": None,
         "target_json": None, "features_json": None, "target_total_pln": None, "eligible": None,
     } for identifier in range(1, 52)]
+    rows[0].update(target_json=json.dumps({"target_matches": {"judgment": {"text": "Award"}}}),
+                   target_total_pln=Decimal("100.00"))
+    rows[1]["target_json"] = json.dumps({"target_matches": {"judgment": {"text": "Unresolved total"}}})
+    rows[2].update(target_json=json.dumps({"target_matches": {"judgment-denial": {"text": "Dismissal"}}}),
+                   target_total_pln=Decimal("0.00"))
+    rows[3]["target_json"] = json.dumps({"target_matches": {"judgment": None, "judgment-denial": None}})
     write_rows(path, rows, metadata=metadata)
     if legacy:
         table = pq.read_table(path)
@@ -97,10 +104,19 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
     assert sample["source_json"][0] == rows[0]["source_json"][:100] + "…"
     assert sample["judgment_text"][0] == rows[0]["judgment_text"][:100] + "…"
     assert sample["selected_record_json"][0] == rows[0]["selected_record_json"]
-    assert sample["target_json"][0] == ""
+    assert sample["target_json"][4] == ""
     assert definitions["judgment"].value is None
     assert definitions["dataset"].limit(1).collect()["source_json"][0] == rows[0]["source_json"]
     next_page = definitions["overview_queries"](definitions["dataset"], {**filters, "page": 2})[3].collect()
     assert next_page["saos_id"].to_list() == ["51"]
     larger_page = definitions["overview_queries"](definitions["dataset"], {**filters, "page_size": 100})[3].collect()
     assert larger_page.height == 51
+    counts = definitions["overview_queries"](definitions["dataset"], {**filters, "page": 2})[0].collect().row(0, named=True)
+    assert counts["judgments"] == 51
+    assert counts["matched_targets"] == 3
+    assert counts["amounts_present"] == 2
+    zero_counts = definitions["overview_queries"](definitions["dataset"], {**filters, "amount": "Zero"})[0].collect().row(0, named=True)
+    assert zero_counts["judgments"] == zero_counts["matched_targets"] == zero_counts["amounts_present"] == 1
+    empty_counts = definitions["overview_queries"](definitions["dataset"], {**filters, "reason": "absent reason"})[0].collect().row(0, named=True)
+    assert empty_counts["judgments"] == empty_counts["matched_targets"] == empty_counts["amounts_present"] == 0
+    assert "percentage unavailable" in definitions["percentage_chart"]("Empty", 0, 0).text

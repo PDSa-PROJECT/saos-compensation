@@ -14,6 +14,7 @@ def _():
         Libraries and the existing judgment schema.
     """
     import json
+    from html import escape
     from datetime import datetime, timezone
     from pathlib import Path
 
@@ -23,7 +24,7 @@ def _():
 
     from saos_dataset.storage.parquet import LEGACY_SCHEMA, SCHEMA
 
-    return LEGACY_SCHEMA, Path, SCHEMA, datetime, json, mo, pl, pq, timezone
+    return LEGACY_SCHEMA, Path, SCHEMA, datetime, escape, json, mo, pl, pq, timezone
 
 
 @app.cell
@@ -290,6 +291,10 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
             pl.len().alias("judgments"),
             amount.is_null().sum().alias("missing_targets"),
             amount.eq(0).sum().alias("zero_targets"),
+            (pl.col("target_json").str.json_path_match("$.target_matches.judgment").is_not_null()
+             | pl.col("target_json").str.json_path_match("$.target_matches.judgment-denial").is_not_null()
+             ).sum().alias("matched_targets"),
+            amount.is_not_null().sum().alias("amounts_present"),
         )
         outcomes = (
             rows.group_by("selection_status", "eligible").len(name="judgments")
@@ -318,7 +323,48 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
 
 
 @app.cell
-def _(mo, open_dataset, overview, overview_queries, pl):
+def _(escape, mo):
+    """Render percentage charts without adding a plotting dependency.
+
+    args:
+        escape: Escape chart labels for literal HTML display.
+        mo: Notebook HTML renderer.
+    returns:
+        Two-part percentage chart renderer.
+    """
+    def percentage_chart(title, present, total):
+        """Show presence and absence against an explicit filtered-row denominator.
+
+        args:
+            title: Human-readable metric name.
+            present: Number of rows satisfying the metric.
+            total: Number of filtered dataset rows, independent of paging.
+        returns:
+            Accessible donut chart with percentages and counts, or an empty-state label.
+        """
+        percentage = 100 * present / total if total else 0
+        label = f"{percentage:.1f}%" if total else "—"
+        summary = (f"Present: {present:,} / {total:,} ({percentage:.1f}%). "
+                   f"Absent: {total - present:,} ({100 - percentage:.1f}%)."
+                   if total else "No matching rows — percentage unavailable.")
+        return mo.Html(
+            '<section class="target-coverage-chart" style="width:100%;min-width:0;text-align:center;">'
+            f'<h3 style="font-size:18px">{escape(title)}</h3>'
+            f'<svg viewBox="0 0 240 150" role="img" aria-label="{escape(title + ": " + summary)}" '
+            'style="display:block;width:100%;max-width:320px;margin:auto;">'
+            '<circle cx="120" cy="72" r="48" fill="none" stroke="#64748b" stroke-width="16"/>'
+            '<circle cx="120" cy="72" r="48" fill="none" stroke="#38bdf8" stroke-width="16" '
+            f'pathLength="100" stroke-dasharray="{percentage} {100 - percentage}" '
+            'transform="rotate(-90 120 72)"/>'
+            f'<text x="120" y="80" text-anchor="middle" fill="currentColor" font-size="24">{label}</text>'
+            f'</svg><p style="font-size:16px;overflow-wrap:anywhere">{escape(summary)}</p></section>'
+        )
+
+    return (percentage_chart,)
+
+
+@app.cell
+def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
     """Run the overview only on submitted filter values.
 
     args:
@@ -326,6 +372,7 @@ def _(mo, open_dataset, overview, overview_queries, pl):
         open_dataset: Local file validator and lazy scanner.
         overview: Apply form.
         overview_queries: Lazy overview query builder.
+        percentage_chart: Presence/absence chart renderer.
         pl: Polars query API.
     returns:
         Lazy scan and selectable compact table for follow-up judgment inspection.
@@ -385,6 +432,14 @@ def _(mo, open_dataset, overview, overview_queries, pl):
         mo.Html("<div class='dataset-path' style='min-width:0;max-width:100%'>"
                 + mo.plain_text(str(path)).text + "</div>"),
         mo.ui.table(counts, selection=None),
+        mo.md("### Target coverage\nPercentages use all rows matching the current filters, not just this page. "
+              "Blue means present; grey means absent. Unprocessed rows count as absent."),
+        mo.hstack([
+            percentage_chart("Target fragment found", counts["matched_targets"][0], counts["judgments"][0]),
+            percentage_chart("Total amount available", counts["amounts_present"][0], counts["judgments"][0]),
+        ], widths="equal", wrap=False),
+        mo.md("A target fragment is a saved judgment or full-denial match. "
+              "An available total means `target_total_pln` is set, including **0 PLN**."),
         mo.md("### Selection and eligibility (unset means not evaluated)"),
         mo.ui.table(outcomes, selection=None),
         mo.md("### Top 10 rejection reasons"),
@@ -425,11 +480,12 @@ def _(dataset, judgment_table, mo):
 
 
 @app.cell
-def _(dataset, json, judgment, mo, pl):
+def _(dataset, escape, json, judgment, mo, pl):
     """Read saved source, target and feature evidence on explicit submission.
 
     args:
         dataset: Lazy scan of the applied file.
+        escape: HTML escaping for literal judgment text.
         json: JSON decoder.
         judgment: Run form with the judgment ID.
         mo: marimo UI and display functions.
@@ -466,7 +522,12 @@ def _(dataset, json, judgment, mo, pl):
     mo.vstack([
         mo.json(row),
         mo.ui.tabs({
-            "Judgment text": mo.plain_text(text) if text is not None else mo.md("No normalized text."),
+            "Judgment text": mo.Html(
+                '<div class="judgment-full-text" style="white-space:pre-wrap;overflow-wrap:anywhere;'
+                'word-break:normal;width:100%;max-width:100%;min-width:0;box-sizing:border-box;'
+                'font-family:system-ui,sans-serif;font-size:18px;line-height:1.65;text-align:left;">'
+                + escape(text) + '</div>'
+            ) if text is not None else mo.md("No normalized text."),
             "SAOS response": mo.json(source),
             "Selected record": mo.json(selected_record) if selected_record is not None else mo.md("No selected record."),
             "Target": mo.json(target) if target is not None else mo.md("No saved target details."),
@@ -475,8 +536,8 @@ def _(dataset, json, judgment, mo, pl):
                       "Review answers and scores are shown as stored."),
                 mo.json(features),
             ]) if features is not None else mo.md("No saved feature details."),
-        }),
-    ])
+        }).style({"width": "100%", "max-width": "100%", "min-width": "0"}),
+    ]).style({"width": "100%", "max-width": "100%", "min-width": "0"})
 
 
 if __name__ == "__main__":
