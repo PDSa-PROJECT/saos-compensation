@@ -15,6 +15,7 @@ from saos_dataset.extraction.quality import admission_decision, target_rejection
 from saos_dataset.processing.metadata import add_metadata_features
 from saos_dataset.processing.localities import load_locality_context
 from saos_dataset.processing.pipeline import check_device
+from saos_dataset.storage.parquet import selected_record
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
 from saos_workflows.settings import RowLimit, RowSelectionSettings
@@ -54,9 +55,7 @@ async def extract_feature_rows(rows, config, server, *, localities=None, extract
                 "feature_status": "skipped", "feature_reason": target_reason or award.get("status")
             }, ensure_ascii=False)})
             continue
-        record = json.loads(row["selected_record_json"])
-        if record["id"] != row["saos_id"] or record["text"] != row["judgment_text"]:
-            raise ValueError(f"Selected record does not match source row {row['saos_id']}")
+        record = selected_record(row)
         result = await extractor(server, record["text"], config, row["saos_id"], award)
         retained, reason = admission_decision(result, config)
         accepted = reason is None
