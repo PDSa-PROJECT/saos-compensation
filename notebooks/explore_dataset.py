@@ -260,18 +260,17 @@ def _(HISTORICAL_SCHEMAS, Path, SCHEMA, normalize_legacy_row, pl, pq):
         if not legacy and not schema.equals(SCHEMA, check_metadata=False):
             raise ValueError("Incompatible Parquet schema: expected the SAOS judgment layout.")
         dataset = pl.scan_parquet(path, glob=False)
-        if legacy:
-            dataset = dataset.map_batches(
-                normalize_batch, schema=pl.from_arrow(SCHEMA.empty_table()).schema,
-                predicate_pushdown=False, projection_pushdown=False, slice_pushdown=False, streamable=True,
-            )
+        dataset = dataset.map_batches(
+            normalize_batch, schema=pl.from_arrow(SCHEMA.empty_table()).schema,
+            predicate_pushdown=False, projection_pushdown=False, slice_pushdown=False, streamable=True,
+        )
         return path, dataset
 
     def normalize_batch(batch):
-        """Convert historical rows without rewriting the selected file.
+        """Refresh derived sections and adapt rows without rewriting the selected file.
 
         args:
-            batch: Polars batch using either historical source-response schema.
+            batch: Polars batch using a supported current or historical schema.
         returns:
             Current-schema batch preserving full text and saved extraction results.
         """
@@ -589,7 +588,7 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
                 'font-family:system-ui,sans-serif;font-size:18px;line-height:1.65;text-align:left;">'
                 + escape(content) + '</div>'
             ) if content is not None else mo.md("No normalized text." if label == "Judgment text"
-                                               else "Missing ordered WYROK and UZASADNIENIE headings.")
+                                               else f"No {label.lower()} section available.")
             for label, content in (("Judgment text", text), ("Ruling", ruling), ("Reasoning", reasoning))
         } | {
             "Selected record": mo.json(selected_record) if selected_record is not None else mo.md("No selected record."),
