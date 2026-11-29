@@ -11,6 +11,7 @@ from zenml.client import Client
 from saos_dataset.extraction.model.configuration import load_config
 from saos_dataset.extraction.quality import target_rejection_reason
 from saos_dataset.extraction.targets.amounts import extract_award
+from saos_dataset.storage.parquet import selected_record
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
 from saos_workflows.settings import RowLimit, RowSelectionSettings
@@ -38,9 +39,7 @@ async def find_target_rows(rows, config, *, extractor=None):
             continue
         if row["target_json"] is not None or row["target_total_pln"] is not None:
             raise ValueError(f"Target already present for SAOS ID {row['saos_id']}")
-        record = json.loads(row["selected_record_json"])
-        if record["id"] != row["saos_id"] or record["text"] != row["judgment_text"]:
-            raise ValueError(f"Selected record does not match source row {row['saos_id']}")
+        record = selected_record(row)
         award = await extractor(None, record["text"], [], config)
         reason = target_rejection_reason(award, config)
         log_progress("find_targets", f"Unconfirmed: {reason}" if reason else "Target confirmed")

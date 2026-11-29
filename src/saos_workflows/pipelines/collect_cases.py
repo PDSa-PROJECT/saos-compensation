@@ -1,4 +1,4 @@
-"""Collect complete SAOS cases into the local judgment row layout."""
+"""Collect full judgment text and selected metadata into the local row layout."""
 
 import json
 from datetime import date
@@ -11,6 +11,7 @@ from saos_dataset.acquisition.settings import search_query
 from saos_dataset.clients import api
 from saos_dataset.processing.source import read_divisions, select_judgment
 from saos_dataset.settings import FiniteNumber, NonblankString
+from saos_dataset.storage.parquet import split_judgment
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, write_artifact
 from saos_workflows.settings import RowSelectionSettings
@@ -72,7 +73,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
         session: Shared HTTP session.
 
     returns:
-        Judgment rows retaining complete SAOS detail responses.
+        Judgment rows retaining full text without full SAOS responses.
     """
     court_pages = []
     page = 0
@@ -103,11 +104,17 @@ def collect_rows(start, end, phrases, max_records, timeout, session):
                 log_progress("collect_cases", f"Judgment {identifier}: {selection['status']}"
                              + (f" — {selection['reason']}" if selection["reason"] else ""))
                 record = selection["record"]
+                if record is not None:
+                    record = {key: value for key, value in record.items() if key != "source_payload"}
+                text = record["text"] if record is not None else None
+                ruling, reasoning = split_judgment(text)
                 rows.append({
                     "saos_id": identifier,
-                    "source_json": json.dumps(detail, ensure_ascii=False),
+                    "judgment_date": detail["data"].get("judgmentDate"),
                     "selected_record_json": json.dumps(record, ensure_ascii=False) if record is not None else None,
-                    "judgment_text": record["text"] if record is not None else None,
+                    "judgment_text": text,
+                    "ruling_text": ruling,
+                    "reasoning_text": reasoning,
                     "selection_status": selection["status"],
                     "rejection_reason": selection["reason"],
                     "target_json": None,

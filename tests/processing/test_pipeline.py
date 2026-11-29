@@ -110,6 +110,7 @@ def test_pipeline_writes_separate_outputs_and_closes_extractor(
     from saos_workflows.pipelines.extract_features import extract_feature_rows
 
     source_record = next(record_source())
+    source_record.pop("source_payload")
     prepared = asyncio.run(extract(source_record["text"], source_record["id"]))
     predictor_calls = []
 

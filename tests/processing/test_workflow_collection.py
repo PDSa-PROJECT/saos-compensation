@@ -16,7 +16,7 @@ from saos_workflows.artifacts import ParquetArtifact
 def test_empty_text_rejection_preserves_cap_and_continues(
     monkeypatch, tmp_path, judgment_payload, text, drop_rejected, max_records,
 ):
-    """Reject empty sources locally while retaining source envelopes and later cases.
+    """Reject empty sources locally while retaining IDs and full text for later cases.
 
     args:
         monkeypatch: Controlled SAOS transport and output staging.
@@ -90,7 +90,10 @@ def test_empty_text_rejection_preserves_cap_and_continues(
         assert rows[0]["selection_status"] == "rejected"
         assert rows[0]["rejection_reason"] == "Missing judgment text"
         assert rows[0]["judgment_text"] is None
-        assert json.loads(rows[0]["source_json"]) == original
+        assert "source_json" not in rows[0]
+        assert rows[0]["judgment_date"] == original["data"]["judgmentDate"]
     if max_records == 2:
         assert rows[-1]["selection_status"] == "selected"
+        assert rows[-1]["judgment_text"] == "Zasądza 10 000 zł tytułem zadośćuczynienia."
+        assert "source_payload" not in json.loads(rows[-1]["selected_record_json"])
     assert empty == original
