@@ -52,7 +52,34 @@ Relative `config_dir`, cache paths and `.env` use the process working directory;
 
 Both workflows use `saos_dataset` for query construction (`acquisition.settings.search_query`), pagination continuation (`clients.api.has_next_page`), admission/reason composition (`extraction.quality.admission_decision`), locality initialization (`processing.localities.load_locality_context`) and model/worker lifetime (`clients.basal.open_server`). Admission distinguishes retention from validity: debug attempts can receive metadata while remaining ineligible, and missing damage still prevents legacy retention. Combined rejection reasons use the legacy “text feature extraction skipped” wording when predictors were not evaluated. Existing source, target, predictor, metadata and device checks remain shared. Legacy processing keeps page/output durability, pending state, checkpoints and locality-hash verification; the individual pipeline modules keep phrase union, record caps, stage skipping and Parquet mapping. The target-only stage continues to call the existing amount extractor, and the feature stage calls only the target-prepared predictor helper.
 
-The local artifact store and exact-version handoffs were verified across all three decorated pipelines with fake API/model responses. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
+The local store and all three decorated pipelines were also verified with an S3 emulator, including exact-version handoffs across stores. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live AWS S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
+
+## Use an existing S3 bucket
+
+S3 is optional; orchestration and inference still run locally. Sync the `s3` group separately, using the same environment that runs ZenML and marimo. Supply the bucket's region and credentials via the AWS SDK credential chain (for example, `AWS_PROFILE` for an existing profile). Do not put access keys in notebook fields or stack commands.
+
+```bash
+uv sync --locked --group s3 --group exploration --extra pytorch-macos
+export AWS_PROFILE=your-profile
+export AWS_DEFAULT_REGION=your-bucket-region
+
+uv run --no-sync zenml artifact-store register saos-s3-store --flavor=s3 \
+  --path=s3://your-existing-private-bucket/saos-datasets
+uv run --no-sync zenml stack register saos-s3 --artifact-store saos-s3-store --orchestrator default
+```
+
+Use the name of your registered **local** orchestrator if it is not `default`. These commands register ZenML components, not buckets or IAM policies. The publishing identity needs list access for the designated prefix and permission to read and write its objects; the explorer only needs list and read access. Bucket encryption policies may require additional permissions. If the ZenML store uses a service connector, the explorer still needs its own AWS SDK credentials in the marimo process.
+
+To run from Python without changing the default stack, use the registered stack name explicitly:
+
+```python
+from saos_workflows.execution import run_s3_stage
+from saos_workflows.pipelines.find_targets import find_targets
+
+run = run_s3_stage(find_targets, {"artifact_id": "<exact-collection-version-uuid>"}, "saos-s3")
+```
+
+Target and feature stages read the exact upstream version from its producing store, not from the selected output store. Changing the output does not migrate any existing artifacts. The Python and notebook S3 runner require an S3 store with a local orchestrator and no step operator.
 
 ## Run stages in the browser
 
@@ -67,7 +94,7 @@ uv sync --locked --group exploration --extra pytorch-macos
 uv run --no-sync marimo run notebooks/run_pipeline.py
 ```
 
-ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. Select the shared **Output directory for all three stages** at the top (default `saos_datasets` under the directory where the notebook command was launched). Absolute paths, `~` and paths relative to the working directory are supported. On stage submission, the runner registers or reuses a local artifact store for that root and a stack using the other active components. That stack is selected only during execution; the default active stack is preserved. Optional model/runtime overrides can still be supplied through the application's existing settings loader as described in `.env.example`.
+ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. **Output storage** defaults to **Local**: enter a shared directory (default `saos_datasets` under the launch working directory). On stage submission, the runner registers or reuses a local store and stack for that root. For **S3**, enter the exact name of the existing ZenML stack registered above. The selected stack is used only for the submitted run; the default active stack is preserved. Optional model/runtime overrides still use the application's existing settings loader.
 
 1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
 2. Select a saved collection dataset in the target form, or use the automatically selected newly completed collection. Choose a processing configuration directory and row controls, then click **Find targets**.
@@ -77,9 +104,9 @@ Input dropdowns list registered datasets from the current ZenML project, newest 
 
 Each completed stage displays its run name/ID, artifact-version UUID, output directory, dated filename and complete Parquet path. Browse the selected output root in the exploration notebook to choose a dataset by its readable label. ZenML creates unique stage/run subdirectories below the chosen root; existing outputs stay at their original locations and remain addressable by artifact UUID.
 
-Opening the app and editing controls do not run a pipeline. Changing the shared output root rebuilds all three forms with no pending submission. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
+Opening the app and editing controls do not run a pipeline. Changing the output destination rebuilds all three forms with no pending submission. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
 
-## Explore local Parquet in the browser
+## Explore local or S3 Parquet in the browser
 
 On read, derived ruling/reasoning columns are refreshed from the retained full text, including files previously saved with a null pair for a ruling-only document. This does not rewrite files or change saved target/feature results.
 
@@ -94,7 +121,7 @@ uv run --no-sync marimo run notebooks/explore_dataset.py
 uv run --no-sync marimo run notebooks/explore_dataset.py -- --directory /path/to/saos_datasets
 ```
 
-The notebook defaults to `saos_datasets` under the launch working directory. Pass `--directory` after `--`, or enter a root in **Dataset directory** and click **Browse / refresh**. It recursively lists Parquet files, including ZenML's nested stage/run folders, newest first. Dropdown labels show creation time in UTC, storage type, stage, row count and configured judgment date bounds when available. Legacy files use modification time explicitly marked `file time`; their paths stay unchanged. Identical labels receive numbered suffixes so no dataset disappears. Discovery reads only Parquet footers, not judgment rows. **Apply** validates the selected schema and reads its overview. No file-path copying or artifact UUID lookup is needed; refresh after new runs complete. Missing/empty directories and unreadable files have explanatory feedback. S3 browsing is out of scope for this notebook.
+The notebook defaults to `saos_datasets` under the launch working directory. Pass `--directory` after `--`, or enter a local root or `s3://bucket/prefix` in **Dataset directory or S3 prefix** and click **Browse / refresh**. S3 browsing requires the `s3` group and AWS SDK credentials described above, and starts only on that click, even for a launch-time S3 prefix. Discovery recursively lists Parquet files inside the selected directory or prefix, newest first, and reads only their footers. Labels show creation time in UTC, storage type, stage, row count and available date bounds. Legacy files use modification time explicitly marked `file time`; duplicate labels get numbered suffixes. **Apply** validates the selected schema and scans the object directly with Polars rather than staging a local copy. Refresh after a new run; missing prefixes and unreadable files are reported in the notebook.
 
 - Click **Apply** to read the selected file and run its overview with the current filters. Selection, eligibility, amount category, and rejection reason are filterable. Unset eligibility means not evaluated; a missing amount is not a zero award. Results show filtered counts, the top ten rejection reasons, and one page of matching rows in file order. **Page** and **Rows per page** default to 1 and 50; increase either and click Apply to inspect later rows or larger pages. The page heading shows the total number of pages. A new Apply clears the previous judgment lookup.
 - **Dataset metadata** appears before judgment tables after Apply: Docker image when recorded, commit SHA, branch, filename, creation time, stage, storage, earliest/latest judgment dates, total rows/columns, metadata/extractor versions and model names. Dropdowns prefer these actual date bounds and fall back to saved query dates for older files. Expandable sections show run parameters, upstream artifact IDs, extraction settings and all saved provenance. Missing historical fields stay blank; the viewer never substitutes current-checkout identity. Detached HEAD is labeled explicitly when recorded.

@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 import subprocess
 
 from zenml import get_step_context
+from zenml.artifacts.utils import load_artifact_store
+from zenml.client import Client
 from zenml.enums import ArtifactType
 from zenml.materializers.base_materializer import BaseMaterializer
 from zenml.io import fileio
@@ -144,13 +146,27 @@ def write_artifact(rows, *, stage, parameters, config=None):
 
 
 def read_artifact(artifact):
-    """Read stage input through ZenML's configured artifact-store transport.
+    """Read stage input from its producing store, not the selected output store.
 
     args:
         artifact: Explicitly selected managed Parquet reference.
     returns:
         Validated stage rows in their original order.
     """
-    materializer = get_step_context().get_output_materializer()
-    with materializer.artifact_store.open(artifact.uri, "rb") as source:
+    version, = get_step_context().inputs["cases"]
+    with open_artifact_file(version, artifact) as source:
         return read_rows(source)
+
+
+def open_artifact_file(version, artifact):
+    """Open an exact artifact reference through its registered ZenML store.
+
+    args:
+        version: Registered upstream or catalogue artifact version.
+        artifact: URI-only reference loaded for that version.
+    returns:
+        Seekable binary stream owned by the caller.
+    """
+    store_id = version.artifact_store_id
+    store = load_artifact_store(store_id) if store_id else Client().active_stack.artifact_store
+    return store.open(artifact.uri, "rb")
