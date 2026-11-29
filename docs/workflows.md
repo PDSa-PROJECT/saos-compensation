@@ -53,3 +53,68 @@ Relative `config_dir`, cache paths and `.env` use the process working directory;
 Both workflows use `saos_dataset` for query construction (`acquisition.settings.search_query`), pagination continuation (`clients.api.has_next_page`), admission/reason composition (`extraction.quality.admission_decision`), locality initialization (`processing.localities.load_locality_context`) and model/worker lifetime (`clients.basal.open_server`). Admission distinguishes retention from validity: debug attempts can receive metadata while remaining ineligible, and missing damage still prevents legacy retention. Combined rejection reasons use the legacy “text feature extraction skipped” wording when predictors were not evaluated. Existing source, target, predictor, metadata and device checks remain shared. Legacy processing keeps page/output durability, pending state, checkpoints and locality-hash verification; the individual pipeline modules keep phrase union, record caps, stage skipping and Parquet mapping. The target-only stage continues to call the existing amount extractor, and the feature stage calls only the target-prepared predictor helper.
 
 The local artifact store and exact-version handoffs were verified across all three decorated pipelines with fake API/model responses. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
+
+## Run stages in the browser
+
+Both notebooks default to Marimo's built-in dark theme through `[tool.marimo.display]` in `pyproject.toml`. Restart running notebook servers after changing this setting.
+
+Live progress is printed and flushed to the terminal where marimo was launched: stage starts, court/search pages, judgment IDs and counters, selection/extraction outcomes, worker startup, publication counts, completed artifact paths and failures. Workflow progress writes to the original process error stream so notebook output capture does not hide it. It requires no debug flag and creates no separate log file.
+
+`notebooks/run_pipeline.py` launches the existing pipelines through three separate submitted forms. From the project root on macOS:
+
+```bash
+uv sync --locked --group exploration --extra pytorch-macos
+uv run --no-sync marimo run notebooks/run_pipeline.py
+```
+
+ZenML uses its default user configuration location; no environment file or project-specific configuration path is required to launch the notebook. Select the shared **Output directory for all three stages** at the top (default `saos_datasets` under the directory where the notebook command was launched). Absolute paths, `~` and paths relative to the working directory are supported. On stage submission, the runner registers or reuses a local artifact store for that root and a stack using the other active components. That stack is selected only during execution; the default active stack is preserved. Optional model/runtime overrides can still be supplied through the application's existing settings loader as described in `.env.example`.
+
+1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
+2. Select a saved collection dataset in the target form, or use the automatically selected newly completed collection. Choose a processing configuration directory and row controls, then click **Find targets**.
+3. Select a saved target-extraction dataset in the feature form, or use the automatically selected newly completed target output. Adjust its settings if needed and click **Extract features**.
+
+Input dropdowns list registered datasets from the current ZenML project, newest first, with date/time, storage type, producing stage, row count and available judgment date bounds. Targets list only collection outputs; features list only target outputs. Exact artifact-version UUIDs remain internal. **Refresh saved datasets** reloads both lists and resets their submissions without starting work. Discovery reads footers only and reports unavailable artifacts explicitly. Saved inputs can be used without running earlier stages, including inputs outside the newly selected output root. Configuration directories must contain `process.yaml`, `basal.yaml`, `features.yaml` and `targets.yaml`; YAML values and runtime overrides are resolved by the existing loaders. Extraction forms initially limit work to ten rows; clear the limit to process all input rows. Collection initially caps fetched records at four. Failed submissions display the error and do not offer a successful output handoff.
+
+Each completed stage displays its run name/ID, artifact-version UUID, output directory, dated filename and complete Parquet path. Browse the selected output root in the exploration notebook to choose a dataset by its readable label. ZenML creates unique stage/run subdirectories below the chosen root; existing outputs stay at their original locations and remain addressable by artifact UUID.
+
+Opening the app and editing controls do not run a pipeline. Changing the shared output root rebuilds all three forms with no pending submission. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
+
+## Explore local Parquet in the browser
+
+From the repository root, sync the optional dependencies separately. Use `edit` to change cells and save the notebook's Python source, or `run` to use the app without a code editor:
+
+```bash
+uv sync --locked --group exploration
+uv run --no-sync marimo edit notebooks/explore_dataset.py
+# Or, for the interactive app only:
+uv run --no-sync marimo run notebooks/explore_dataset.py
+# Or select another dataset root at launch:
+uv run --no-sync marimo run notebooks/explore_dataset.py -- --directory /path/to/saos_datasets
+```
+
+The notebook defaults to `saos_datasets` under the launch working directory. Pass `--directory` after `--`, or enter a root in **Dataset directory** and click **Browse / refresh**. It recursively lists Parquet files, including ZenML's nested stage/run folders, newest first. Dropdown labels show creation time in UTC, storage type, stage, row count and configured judgment date bounds when available. Legacy files use modification time explicitly marked `file time`; their paths stay unchanged. Identical labels receive numbered suffixes so no dataset disappears. Discovery reads only Parquet footers, not judgment rows. **Apply** validates the selected schema and reads its overview. No file-path copying or artifact UUID lookup is needed; refresh after new runs complete. Missing/empty directories and unreadable files have explanatory feedback. S3 browsing is out of scope for this notebook.
+
+- Click **Apply** to read the selected file and run its overview with the current filters. Selection, eligibility, amount category, and rejection reason are filterable. Unset eligibility means not evaluated; a missing amount is not a zero award. Results show filtered counts, the top ten rejection reasons, and one page of matching rows in file order. **Page** and **Rows per page** default to 1 and 50; increase either and click Apply to inspect later rows or larger pages. The page heading shows the total number of pages. A new Apply clears the previous judgment lookup.
+- **Dataset metadata** appears before judgment tables after Apply: Docker image when recorded, commit SHA, branch, filename, creation time, stage, storage, earliest/latest judgment dates, total rows/columns, metadata/extractor versions and model names. Dropdowns prefer these actual date bounds and fall back to saved query dates for older files. Expandable sections show run parameters, upstream artifact IDs, extraction settings and all saved provenance. Missing historical fields stay blank; the viewer never substitutes current-checkout identity. Detached HEAD is labeled explicitly when recorded.
+- The full-width sample table shows all ten stored columns with centered, wrapped 16-pixel text. Tables use available container width, break long tokens and contain any remaining horizontal overflow internally. The displayed file path also wraps. Text/JSON fields show their first 100 characters, followed by `…` when truncated; missing fields are blank. Select one row, then click **Inspect judgment** in the next cell for full text and JSON. Manual ID lookup remains available. Selecting another row resets the inspection form. Inspection does not run extraction.
+- The **Judgment text** tab renders literal, HTML-escaped text in an 18-pixel system font with 1.65 line spacing. It preserves source line breaks and wraps paragraphs and long tokens to the available tab width.
+- **Previous judgment** and **Next judgment**, stacked vertically on the right of **Inspect judgment**, open adjacent records immediately in filtered file order, including records on other preview pages. A counter shows the position among all matching records. Buttons are disabled at the first/last record or when a manually entered ID is outside the filters. Apply and table-row selection clear the open detail; the selected row or first matching ID is prefilled without automatically opening it.
+- **Target coverage** shows two percentage charts with counts: saved judgment/full-denial matches and non-null target totals (including zero). Both denominators include every row matching the submitted filters, independently of page size; unprocessed rows count as absent. Empty results show an unavailable percentage rather than a misleading zero-percent result.
+- **Target amount (PLN)** offers **Found** (a saved total, including zero) and **Not found** (no saved total), alongside Any, Zero and Positive. Click Apply to update both the overview and the navigable records.
+- **Target fragment (target_json)** independently filters **Found** / **Not found** using saved judgment/full-denial matches, exactly like the target-fragment chart. Missing JSON or absent/null match entries count as not found. Combine fragment **Found** with amount **Not found** to inspect matched passages whose total could not be resolved; submit with Apply.
+
+Coverage summaries inspect target_json match entries and scalar amounts; the bounded sample previews text/JSON without displaying complete payloads. For custom scalar-only queries, a bounded sample can be collected without reading judgment text:
+
+```python
+import polars as pl
+
+sample = (
+    pl.scan_parquet("/path/to/data.parquet", glob=False)
+    .filter(pl.col("eligible"))
+    .select("saos_id", "target_total_pln")
+    .limit(50)
+    .collect(engine="streaming")
+)
+```
+
+Streaming still retains collected results, and summary queries may scan all matching scalar values. Keep an explicit limit on review samples.
