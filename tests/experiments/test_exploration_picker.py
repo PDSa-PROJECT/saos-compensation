@@ -111,6 +111,8 @@ def test_overview_shows_all_columns_without_expanding_text_or_json(tmp_path, met
     for navigation_filters, expected in [
         ({"page": 2}, definitions["navigation_ids"]),
         ({"amount": "Zero"}, ["3"]),
+        ({"amount": "Found"}, ["1", "3"]),
+        ({"amount": "Not found"}, [str(identifier) for identifier in range(1, 52) if identifier not in (1, 3)]),
         ({"reason": "absent reason"}, []),
     ]:
         identifiers = definitions["overview_queries"](
