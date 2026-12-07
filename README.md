@@ -84,14 +84,7 @@ For embeddings alone, use `uv sync --locked`. PyTorch and Transformers are base 
 
 ## Run the notebooks
 
-From the repository root, add `--group exploration` to the setup command for your platform. Then launch the notebook you want:
-
-```bash
-uv run --no-sync marimo run notebooks/run_pipeline.py      # Run the ZenML stages
-uv run --no-sync marimo run notebooks/explore_dataset.py   # Browse saved Parquet datasets
-```
-
-See the [notebook guide](docs/workflows.md#run-stages-in-the-browser) for setup and browser controls.
+See the [notebook quick start](notebooks/README.md) to create a dataset or explore an existing one in your browser.
 
 ## Download and process data
 

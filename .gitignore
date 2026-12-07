@@ -55,9 +55,10 @@ Thumbs.db
 /data/*
 !/data/.gitkeep
 
-# Keep the workflow notebook sources and ignore local notebooks and outputs.
+# Keep the workflow notebooks and their guide; ignore local notebooks and outputs.
 /notebooks/*
 !/notebooks/.gitkeep
+!/notebooks/README.md
 !/notebooks/explore_dataset.py
 !/notebooks/run_pipeline.py
 
