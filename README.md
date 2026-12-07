@@ -82,6 +82,17 @@ uv sync --locked --extra extraction --group test
 
 For embeddings alone, use `uv sync --locked`. PyTorch and Transformers are base dependencies. Basal is optional: the platform extras above or the `extraction` extra install it for `process-data`. The test group adds pytest and may be omitted when not running tests. Execute subsequent commands with `uv run --no-sync` to use the installed environment without changing dependencies.
 
+## Run the notebooks
+
+From the repository root, add `--group exploration` to the setup command for your platform. Then launch the notebook you want:
+
+```bash
+uv run --no-sync marimo run notebooks/run_pipeline.py      # Run the ZenML stages
+uv run --no-sync marimo run notebooks/explore_dataset.py   # Browse saved Parquet datasets
+```
+
+See the [notebook guide](docs/workflows.md#run-stages-in-the-browser) for setup and browser controls.
+
 ## Download and process data
 
 Run the two independent commands from the repository root:
