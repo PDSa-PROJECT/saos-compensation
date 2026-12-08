@@ -2,7 +2,7 @@
 
 import pytest
 
-from saos_dataset.extraction.source import passages
+from dataset.extraction.source import passages
 
 
 @pytest.mark.parametrize(
