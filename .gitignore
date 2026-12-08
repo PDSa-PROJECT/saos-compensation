@@ -67,3 +67,5 @@ Thumbs.db
 !/basal_weights/.gitkeep
 /embedding_weights/*
 !/embedding_weights/.gitkeep
+
+STATUS.md

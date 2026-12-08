@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
+
 Added independent context_words_before/context_words_after in processing targets.yaml on feat/configurable-amount-context, branched from the latest fix/extraction-amount-contexts. Defaults remain 5/5, zero disables one side, and oversized limits stop at source boundaries. Strict typed validation rejects invalid counts; both matching and preliminary operative screening use the configured values. Context changes invalidate incompatible processing checkpoints. Published as PR #70 targeting fix/extraction-amount-contexts, assigned to Marcin-Brzykcy with review requested.
 
 PRs #66, #67, #68 and #70 belong to native GitHub stack #69, targeting main in that order. The new configurable-context PR #70 is verified as position 4/4 with base fix/extraction-amount-contexts. Stack membership is registered through the native API, separately from branch ancestry. No PR has been merged.
@@ -88,12 +90,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-10: Created and switched to feature/target-extraction from the latest stack layer, refactor/acquisition-rebuild at 9c01489. Confirmed saos-extraction-29 is active. The new branch includes all five PR layers and is the base for further extraction work. No runtime changes, commits, pushes or test runs were performed for this branch setup.
-
-- 2026-11-10: Renamed the current local branch from feature/target-extraction to refactor/target-extraction/case-denial. The base remains 9c01489 with extraction version 29 and all five PR layers. No runtime changes, commits, pushes or tests were performed.
-
-- 2026-11-10: Replaced the existing empty judgment-denial placeholder in targets.yaml with 12 draft full-dismissal examples, retaining all 93 existing templates and documenting the staged scope. Included operative, appellate and reasoned denial constructions, both with claimed-amount placeholders and without amounts. Excluded partial dismissal, procedural rejection, discontinued proceedings and party requests from the new list. Runtime category registration, candidate filtering and zero-target policy remain unimplemented; the existing strict loader rejects this new category. YAML/template validation passed: 12 nonempty new templates, 105 distinct normalized templates and unchanged existing patterns/settings. Confirmed the current validator rejects the unsupported category. No full-suite run, inference or dataset changes were made.
 
 - 2026-11-10: Corrected the PR presentation by creating native GitHub stack #56 through the documented REST stacks API with ordered members [49, 48, 53, 54, 55]. Confirmed all five previously had stack=null, then independently verified stack membership and PR #55 at position 5/5. Updated all five descriptions to remove manual retarget instructions. No merge, auto-merge request, source changes, commits, pushes or runtime tests were performed; this status update remains local.
 
@@ -188,3 +184,9 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-11-17: Added required nonnegative integer context_words_before and context_words_after under targets.yaml embedding, preserving the current 5/5 defaults and allowing asymmetric or zero context. Propagated both fields through monetary matching and preliminary operative screening without changing encoder settings, model revision or amount/source offsets. Added YAML validation, actual encoder-input, short-sentence/boundary, asymmetric/zero and checkpoint compatibility tests. Updated PROJECT and configuration/output guides. Validation: 566 tests passed, five skipped; source Ruff and whitespace checks passed. Changes are on feat/configurable-amount-context stacked from fix/extraction-amount-contexts; existing datasets were not rewritten and no model inference was rerun.
 
 - 2026-11-17: Opened PR #70 from feat/configurable-amount-context into fix/extraction-amount-contexts after #68. Assigned Marcin-Brzykcy and requested his review. Appended #70 to native stack #69 and independently verified order [66, 67, 68, 70], position 4/4, base/head refs and assignment/reviewer. The implementation commit is 9f331dd; its 566-passed/five-skipped validation remains unchanged. No merge or protection changes.
+
+- 2026-12-08: Diagnosed the squash merge of #71 and verified the PR bases and mergeability for #72, #73, #74 and #76. Confirmed main and the original #71 head have identical file trees and that #74 lacks two documentation commits from #73. Repair of #72 remains pending approval. No GitHub refs or PRs were modified.
+
+- 2026-12-08: Opened GitHub revert PR #77 at the requested scope. Verified its sole parent is the #71 squash commit and its tree exactly matches the pre-squash main tree. Python lint, Python tests and PR title passed in GitHub CI. Landing awaits approval.
+
+- 2026-12-08: Opened PR #78 from the original #71 branch, moved the four open PRs from historical stack #75, and registered native stack #79 in order #78, #72, #73, #74 and #76. Verified all five bases and confirmed GitHub reports #72 mergeable against #78. Revert PR #77 remains open separately. No PR was merged.
