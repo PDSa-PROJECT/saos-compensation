@@ -2,7 +2,7 @@
 
 import pytest
 
-from saos_dataset.processing.settings import validate_settings
+from dataset.processing.settings import validate_settings
 
 
 @pytest.mark.parametrize("overrides", [
@@ -32,14 +32,16 @@ def test_processing_rejects_resolved_path_overlap(monkeypatch, tmp_path, alias):
     """Reject overlapping locations even when their configured strings differ.
 
     args:
-        monkeypatch: Scoped launch-directory override.
+        monkeypatch: Scoped project root override.
         tmp_path: Isolated project root.
         alias: Alternate spelling of the input directory.
 
     returns:
         None.
     """
-    monkeypatch.chdir(tmp_path)
+    from dataset.processing import settings
+
+    monkeypatch.setattr(settings, "ROOT", tmp_path)
     raw = tmp_path / "raw"
     raw.mkdir()
     if alias == "absolute":
