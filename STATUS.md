@@ -6,7 +6,7 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
-Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
+Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. The Polish prose through section 3 was revised for clarity while retaining the study scope and methods. Later sections use short topic prompts. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
 
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
 
@@ -93,36 +93,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 
 ## Log
 
-- 2026-11-12: Integrated current main into PR #55 without rewriting published history. Retained the version-29 first-monetary-prefix matcher and its tests, all 93 role templates, and the installed package structure. Reconciled documentation and status history after the earlier stack layers were squash-merged. Removed version-bump assertions, configuration-specific keyword/template checks and obsolete directional-growth tests. Decoupled CLI/preprocessing checks from editable feature/path defaults. Behavioral parsing, validation and resume checks remain; Full offline validation: 460 passed, four skipped, with three existing SWIG warnings. GitHub checks passed and PR #55 was squash-merged at 609cd7d; no review threads remained.
-
-- 2026-11-12: Integrated the validated parent PR into #57 and removed the version-specific checkpoint test raised in review. Retained the changed-settings resume guard and behavioral denial-screening tests. Configuration-pinning and obsolete growth tests remain removed. Full offline validation: 477 passed, four skipped, with three existing SWIG warnings. GitHub checks passed before the base update; no inference or dataset rewrite was performed.
-
-- 2026-11-12: Integrated squash-merged main into PR #57, retaining denial screening, the first-monetary-prefix matcher and the test cleanup. The main tree exactly matched the validated parent branch, so conflict resolution preserves the already tested combined implementation. Marcin’s checkpoint-test thread is fixed and resolved. Final offline validation: 477 passed, four skipped, with three existing SWIG warnings. GitHub validation and squash merge remain pending.
-
-- 2026-11-14: Changed recognized full denials from immediate rejection to confirmed zero-valued targets, preserving source and strict similarity checks and continuing feature extraction. Required source-backed damage for normal and debug records and damage selection at configuration load. Updated acquisition/admission regression tests and documentation; Focused validation passed: 291 tests, one skipped, with three existing SWIG warnings. Existing datasets are preserved; version 31 requires a fresh output path.
-
-- 2026-11-14: Added mutual-settlement and cost-offset templates and eligibility stems to procedural_costs. Local MiniLM verification exposed a 0.83 denial false positive for the supplied cost sentence; denial now must beat competing cost patterns, with cost priority on ties. Both cost examples are excluded, treatment expenses remain a principal award, and explicit full denial still matches. Added controlled routing/tie and denial-target boundary tests. Full-suite validation passed: 494 tests, four skipped, with three existing SWIG warnings. Four local MiniLM examples passed. Published both implementation commits in PR #59 targeting main, assigned to Marcin-Brzykcy; no stored dataset was rewritten.
-
-- 2026-11-15: Added a dedicated Ruff lint workflow and updated the existing test workflow with stable Python lint/Python tests check names, main-targeted PR/push events and merge-group support. Both use Python 3.12, read-only permissions, pinned actions and locked uv dependencies; lint installs only dev tools and checks src/ without formatting changes. Added Ruff configuration/dependency locking and documented local commands and future required-check setup. Local validation: lint passed; full pytest suite passed 494 tests with four skips and three existing SWIG warnings. Application/test code and unrelated local work were preserved using an isolated worktree from current origin/main. GitHub-hosted validation remains pending; branch protection will be enabled later, as requested.
-
-- 2026-11-15: Introduced CONTRIBUTING.md with Conventional Commit types, optional scopes, breaking-change markers, PR-title and squash-subject rules, and examples. Linked the policy from AGENTS.md, README.md and PROJECT.md on a dedicated docs/conventional-commits branch. No application code, configuration, dependencies, workflows or existing history changed. Reviewed documentation links and examples; git diff --check passed. Runtime tests are not needed for this documentation-only change. Automated PR-title checking is deferred until after this policy PR merges; the Pydantic BaseSettings refactor remains unimplemented.
-
-- 2026-11-15: Created native GitHub stack #62 for repository workflow improvements in creation order, PR #60 then PR #61. Retargeted #61 to ci/python-quality-checks and integrated the parent branch without rebasing or force-pushing, preserving both status summaries and log entries. PR descriptions identify stack order and GitHub-managed base handling. Verified stack membership through the REST API and checked the incremental documentation-only diff. No application behavior or protection settings changed, no PR was merged, and runtime tests were not rerun for stack organization. PR-title validation and settings refactoring remain future layers.
-
-- 2026-11-15: Added PR-title validation directly to PR #61 instead of deferring it to a separate layer. The PR title check accepts documented Conventional Commit types, optional scopes and breaking-change markers, and runs on opened/edited/reopened/synchronize/ready_for_review events for all base branches. It reads GITHUB_EVENT_PATH without checkout or title interpolation into shell code. Executed the actual workflow command locally against 12 valid and 14 invalid titles, including shell-injection text; all expected results passed. Updated contribution/project guidance and PR descriptions. No application behavior, dependencies or protection settings changed; GitHub-hosted validation is pending and settings refactoring remains unimplemented.
-
-- 2026-11-15: Split the main README into a short overview, quick start, output example and topic links, with focused docs/acquisition.md, docs/extraction.md, docs/preprocessing.md and docs/development.md guides. Preserved setup/CLI, configuration, resume/budget, target/feature, embedding/preprocessing API and development guidance; clarified mandatory damage evidence, zero-valued denial targets and the separation of text/tabular processing against current source. Linked source modules and authoritative contracts and updated AGENTS.md/PROJECT.md documentation ownership. Prepared the documentation-only layer on docs/topic-guides above PR #61 in stack #62. Checked local links/anchors, code fences, Python example syntax, CLI help and 50-entry log retention; git diff --check passed. Application code, YAML, dependencies and CI are unchanged; no acquisition/model inference or full test rerun. Settings refactoring remains paused.
-
-- 2026-11-15: Undid the documentation split at the user's request because it included unapproved content rewrites. Restored README.md, AGENTS.md and PROJECT.md exactly from the parent docs/conventional-commits branch and removed only the four guides introduced by PR #63. Preserved the status history and recorded this correction. Documentation work will proceed one section at a time with approval before editing; settings refactoring remains paused. Verified restored files against the parent and git diff --check; no runtime tests were needed.
-
-- 2026-11-15: Applied the approved README opening only: a separate About section and checkbox Roadmap distinguishing implemented dataset/preprocessing work from pending validation, modeling and database ingestion. Clarified that checked items mean implemented, not independently validated or production-ready. Verified that Contributing and all subsequent content remain identical to the parent branch; git diff --check passed. No application changes or runtime tests; remaining documentation sections await individual approval.
-
-- 2026-11-15: Moved the approved Contributing section to the end of README.md without changing its wording. Verified the move against the preceding commit and checked whitespace; no other README content changed. Documentation-only change in PR #63; remaining sections await approval and settings refactoring remains paused.
-
-- 2026-11-15: Updated only the README repository tree to reflect tracked project directories. Removed nonexistent planned model/training/evaluation/inference and notebook entries, omitted tmp and downloaded model caches, and added existing .github/workflows. Corrected the dataset branch connector under src. No files or directories were removed from disk; only the displayed tree changed. Verified entries against tracked paths and checked whitespace. Other README sections and application behavior are unchanged.
-
-- 2026-11-15: Kept a short dataset package description in README.md and moved the remaining Package boundaries text unchanged into docs/development.md, with navigation links. Added the now-existing docs directory to the repository tree. Verified moved wording, local links and preservation of all content from Setup onward; git diff --check passed. Documentation only; no runtime tests or application changes. Remaining sections await approval.
-
 - 2026-11-15: Moved seven technical README sections verbatim into focused docs: pipeline flow, configuration/models, output/admission, resume/limits, checks, reusable embeddings and preprocessing. Checks joins the unchanged package details in docs/development.md. Added a README documentation link list and back-links in new files. Left Setup, Download and extract data, Arguments and all earlier approved content unchanged; removed Current limitations and remaining work as requested. Automated comparisons confirmed all seven moved sections are identical to their previous text and retained README content is unchanged. All 14 local links/anchors and code fences passed checks; git diff --check passed. No application changes or runtime tests; settings refactoring remains paused.
 
 - 2026-11-15: Refactored acquisition, embeddings/target matching, Basal/features and preprocessing configuration into per-module settings.py schemas sharing an explicit-input Pydantic BaseSettings policy. YAML loading and explicit CLI precedence remain unchanged; environment, dotenv, secrets and automatic CLI sources are disabled. Retained dictionary/None compatibility entry points, strict types, source wording, feature/pattern order, code-controlled revisions/prompts/rules and existing date/device logic. Added Pydantic dependencies and locked them, compatibility/schema tests and settings guidance in docs, PROJECT.md and AGENTS.md. Used atomic commits with single-line Conventional Commit messages, starting with characterization tests. Final validation: 558 tests passed, four skipped, three existing SWIG warnings; Ruff, CLI help and whitespace checks passed. All 532 legacy/new boundary comparisons agreed, including a corrected large-integer edge case; the default runtime configuration and checkpoint signature match the captured pre-refactor baseline. No YAML, extractor-version, dataset, model-weight or inference changes. The new branch is based on docs/topic-guides for the next layer of stack #62; remote CI/review remains pending.
@@ -192,3 +162,33 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Added a sentence introducing the unit, population, measures and comparison in the data report.
 
 - 2026-12-08: Revised the report prose to use impersonal phrasing throughout.
+
+- 2026-12-08: Split the report's source section into acquisition and processing, describing the workflow without command or function names.
+
+- 2026-12-08: Added two inline Mermaid diagrams to the data report, following the documented acquisition and processing flow.
+
+- 2026-12-08: Embedded both Mermaid diagrams as PNG attachments in the notebook and preserved their editable source in Markdown comments.
+
+- 2026-12-08: Removed both diagrams and their attachments from section 3 at the user's request. The acquisition and processing descriptions remain.
+
+- 2026-12-08: Embedded the supplied processing diagram and a matching acquisition diagram as Mermaid-rendered PNG attachments in section 3.
+
+- 2026-12-08: Removed both Mermaid source blocks from the report while retaining their embedded PNG diagrams.
+
+- 2026-12-08: Moved both workflow diagrams to the end of the report and saved them under data_report/assets as smaller PNGs with wrapped labels.
+
+- 2026-12-08: Returned the two external PNG diagrams to their original subsections in section 3.
+
+- 2026-12-08: Verified that the processing subsection describes text extraction and record admission without discussing duplicates or related judgments.
+
+- 2026-12-08: Expanded the report's processing subsection to document MiniLM amount-role matching, Basal feature extraction and review, and the sources of structured features.
+
+- 2026-12-08: Distinguished award reference sentences from other amount-role references in the report and clarified the two-stage comparison order.
+
+- 2026-12-08: Refined the Polish prose through section 3 while preserving the research question, analysis scope, methods, sources and figures.
+
+- 2026-12-08: Simplified sections 4–8 and the data dictionary to short prompts, retaining the existing headings and sections 1–3.
+
+- 2026-12-08: Corrected the processing diagram to start with raw judgment and court metadata records saved as JSON by acquisition.
+
+- 2026-12-08: Branched the processing diagram to show record exclusion at selection, amount extraction and feature review, and added the GUGiK metadata input.
