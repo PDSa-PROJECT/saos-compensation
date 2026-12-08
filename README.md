@@ -82,6 +82,10 @@ uv sync --locked --extra extraction --group test
 
 For embeddings alone, use `uv sync --locked`. PyTorch and Transformers are base dependencies. Basal is optional: the platform extras above or the `extraction` extra install it for `process-data`. The test group adds pytest and may be omitted when not running tests. Execute subsequent commands with `uv run --no-sync` to use the installed environment without changing dependencies.
 
+## Run the notebooks
+
+See the [notebook quick start](notebooks/README.md) to create a dataset or explore an existing one in your browser.
+
 ## Download and process data
 
 Run the two independent commands from the repository root:
