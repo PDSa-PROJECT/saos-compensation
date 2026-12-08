@@ -6,7 +6,7 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
-Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. The Polish prose through section 3 was revised for clarity while retaining the study scope and methods. Later sections use short topic prompts. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
+Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. The Polish report describes acquisition and processing from the source records to the analytical output, with diagrams and a table of feature sources. Later sections use short topic prompts. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
 
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
 
@@ -92,8 +92,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-15: Shortened added settings documentation to source precedence and schema links. Code and main README unchanged; links and whitespace checked.
 
 - 2026-11-15: Implemented the approved YAML/runtime split in draft PR #64. Added root dotenv/environment loading, model/revision overrides and .env.example; retained CLI priority, strict final validation, legacy YAML fallbacks and unchanged defaults. Tests cover precedence, rejected overrides, cwd independence and checkpoint compatibility. Validation: 580 passed, four skipped, Ruff/CLI help passed; default config/signature match the pre-refactor baseline. Updated source guidance briefly; no model inference or dataset changes.
 
@@ -192,3 +190,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Shortened the selection outline to state the effect of processing on dataset inclusion without repeating exclusion reasons.
 
 - 2026-12-08: Updated the notebook's image reference to the renamed processing diagram showing record exclusion paths.
+
+- 2026-12-08: Expanded the acquisition and processing descriptions in section 3 and organized the material with acquisition steps and a feature-source table.
