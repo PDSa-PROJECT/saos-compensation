@@ -22,9 +22,9 @@ def _():
     import polars as pl
     import pyarrow.parquet as pq
 
-    from saos_dataset.storage.parquet import LEGACY_SCHEMA, SCHEMA
+    from saos_dataset.storage.parquet import HISTORICAL_SCHEMAS, SCHEMA, normalize_legacy_row
 
-    return LEGACY_SCHEMA, Path, SCHEMA, datetime, escape, json, mo, pl, pq, timezone
+    return HISTORICAL_SCHEMAS, Path, SCHEMA, datetime, escape, json, mo, normalize_legacy_row, pl, pq, timezone
 
 
 @app.cell
@@ -229,13 +229,14 @@ def _(Path, json, mo, overview, pq):
 
 
 @app.cell
-def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
+def _(HISTORICAL_SCHEMAS, Path, SCHEMA, normalize_legacy_row, pl, pq):
     """Define narrow, lazy queries over the shared judgment schema.
 
     args:
-        LEGACY_SCHEMA: Compatible original column layout.
+        HISTORICAL_SCHEMAS: Compatible source-response and split-text layouts.
         Path: Local filesystem path type.
         SCHEMA: Shared PyArrow judgment schema.
+        normalize_legacy_row: In-memory adapter for historical source-response rows.
         pl: Polars query API.
         pq: PyArrow Parquet metadata reader.
     returns:
@@ -255,13 +256,26 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
         if not path.is_file():
             raise ValueError("Enter the path to one existing local Parquet file.")
         schema = pq.read_schema(path)
-        legacy = schema.equals(LEGACY_SCHEMA, check_metadata=False)
+        legacy = any(schema.equals(candidate, check_metadata=False) for candidate in HISTORICAL_SCHEMAS)
         if not legacy and not schema.equals(SCHEMA, check_metadata=False):
             raise ValueError("Incompatible Parquet schema: expected the SAOS judgment layout.")
         dataset = pl.scan_parquet(path, glob=False)
-        if legacy:
-            dataset = dataset.rename({"selection_reason": "rejection_reason"})
+        dataset = dataset.map_batches(
+            normalize_batch, schema=pl.from_arrow(SCHEMA.empty_table()).schema,
+            predicate_pushdown=False, projection_pushdown=False, slice_pushdown=False, streamable=True,
+        )
         return path, dataset
+
+    def normalize_batch(batch):
+        """Refresh derived sections and adapt rows without rewriting the selected file.
+
+        args:
+            batch: Polars batch using a supported current or historical schema.
+        returns:
+            Current-schema batch preserving full text and saved extraction results.
+        """
+        return pl.DataFrame([normalize_legacy_row(row) for row in batch.to_dicts()],
+                            schema=pl.from_arrow(SCHEMA.empty_table()).schema)
 
     def overview_queries(dataset, filters):
         """Build summaries and a sample with compact indicators for large fields.
@@ -323,7 +337,7 @@ def _(LEGACY_SCHEMA, Path, SCHEMA, pl, pq):
             *[pl.when(pl.col(name).str.len_chars() > 100)
               .then(pl.col(name).str.slice(0, 100) + pl.lit("…"))
               .otherwise(pl.col(name).fill_null("")).alias(name)
-              for name in ("source_json", "selected_record_json", "judgment_text", "target_json", "features_json")],
+               for name in ("selected_record_json", "judgment_text", "ruling_text", "reasoning_text", "target_json", "features_json")],
         )
         return counts, outcomes, reasons, sample, rows.select(pl.col("saos_id").cast(pl.String))
 
@@ -550,7 +564,8 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
         mo.stop(result.is_empty(), mo.callout(f"Judgment {identifier} is not in the applied file."))
         row = result.row(0, named=True)
         text = row.pop("judgment_text")
-        source = json.loads(row.pop("source_json"))
+        ruling = row.pop("ruling_text")
+        reasoning = row.pop("reasoning_text")
         selected_json = row.pop("selected_record_json")
         selected_record = None if selected_json is None else json.loads(selected_json)
         target_json = row.pop("target_json")
@@ -567,13 +582,15 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
         mo.md(f"### Judgment {identifier}"),
         mo.json(row),
         mo.ui.tabs({
-            "Judgment text": mo.Html(
+            label: mo.Html(
                 '<div class="judgment-full-text" style="white-space:pre-wrap;overflow-wrap:anywhere;'
                 'word-break:normal;width:100%;max-width:100%;min-width:0;box-sizing:border-box;'
                 'font-family:system-ui,sans-serif;font-size:18px;line-height:1.65;text-align:left;">'
-                + escape(text) + '</div>'
-            ) if text is not None else mo.md("No normalized text."),
-            "SAOS response": mo.json(source),
+                + escape(content) + '</div>'
+            ) if content is not None else mo.md("No normalized text." if label == "Judgment text"
+                                               else f"No {label.lower()} section available.")
+            for label, content in (("Judgment text", text), ("Ruling", ruling), ("Reasoning", reasoning))
+        } | {
             "Selected record": mo.json(selected_record) if selected_record is not None else mo.md("No selected record."),
             "Target": mo.json(target) if target is not None else mo.md("No saved target details."),
             "Features and evidence": mo.vstack([

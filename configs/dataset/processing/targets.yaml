@@ -95,6 +95,7 @@ patterns:
   judgment-denial:
     - "oddala powództwo w całości"
     - "oddala powództwo"
+    - "oddala apelację"
     - "odmawia zasądzenia jakiegokolwiek świadczenia na rzecz powoda"
     - "sąd oddalił wszystkie roszczenia powoda o odszkodowanie i zadośćuczynienie"
     - "zmienia zaskarżony wyrok w ten sposób że oddala powództwo w całości"
@@ -108,6 +109,7 @@ patterns:
     - "sąd nie znalazł podstaw do zasądzenia jakiejkolwiek kwoty na rzecz powoda i oddalił powództwo"
     - "dotychczas wypłacone świadczenie w pełni zaspokoiło roszczenie powoda dlatego powództwo o dalszą zapłatę {amount} oddalono w całości"
     - "powództwo o zapłatę {amount} oddalono w całości wobec niewykazania naruszenia dobra osobistego"
+    - "utrzymuje w mocy zaskarżony wyrok"
   judgment:
     - "zasądza od {defendant} na rzecz {claimant} kwotę {amount}"
     - "przyznaje {claimant} kwotę {amount}"
@@ -130,6 +132,8 @@ patterns:
     - "zasądza na rzecz małoletniego powoda kwotę {amount} płatną do rąk jego przedstawiciela ustawowego"
     - "zasądza od pozwanego kwotę {amount} tytułem odszkodowania i rozkłada jej zapłatę na raty"
     - "uwzględnia powództwo przez zasądzenie na rzecz powoda kwoty {amount}"
+    - "naprawienia szkody poprzez zapłatę przez {defendant} na rzecz {claimant} kwoty {amount} tytułem zadośćuczynienia za doznaną krzywdę"
+    - "nakłada na {defendant} obowiązek zadośćuczynienia za doznaną krzywdę poprzez zapłatę {amount} na rzecz {claimant}"
 
   # A requested amount remains a request even when it equals the eventual award.
   request:
@@ -191,6 +195,7 @@ patterns:
     - "ściąga z zasądzonego na rzecz powoda roszczenia {amount} tytułem nieuiszczonych kosztów sądowych"
     - "wydatki sądowe tymczasowo poniesione przez Skarb Państwa w kwocie {amount} obciążają pozwanego"
     - "wzajemnie znosi między stronami koszty zastępstwa procesowego wynoszące {amount}"
+    - "zasądza od {defendant} na rzecz powódki {claimant} kwotę {amount} tytułem zwrotu kosztów postępowania apelacyjnego."
 
   mixed:
     - "powód żądał {previous_amount}, lecz sąd zasądził tylko {amount}"

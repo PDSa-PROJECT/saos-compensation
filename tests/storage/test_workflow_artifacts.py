@@ -11,10 +11,11 @@ from uuid import uuid4
 
 import pytest
 import pyarrow.parquet as pq
+import pyarrow as pa
 
 from saos_workflows import artifacts
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer
-from saos_dataset.storage.parquet import SCHEMA, read_rows, write_rows
+from saos_dataset.storage.parquet import LEGACY_SCHEMA, SCHEMA, read_rows, write_rows
 from saos_dataset.extraction.model.configuration import load_config
 
 
@@ -30,7 +31,7 @@ def test_actual_date_bounds_and_legacy_reason_readback(tmp_path, monkeypatch):
     rows = []
     for identifier, value in enumerate(["2020-12-01", "2020-02-03", None], start=1):
         row = dict.fromkeys(SCHEMA.names)
-        row.update(saos_id=identifier, source_json=json.dumps({"data": {"id": identifier, "judgmentDate": value}}),
+        row.update(saos_id=identifier, judgment_date=value,
                    selection_status="rejected", rejection_reason="Missing judgment text")
         rows.append(row)
     materializer = SimpleNamespace(get_temporary_directory=lambda **kwargs: nullcontext(str(tmp_path)))
@@ -45,8 +46,14 @@ def test_actual_date_bounds_and_legacy_reason_readback(tmp_path, monkeypatch):
     assert metadata["judgment_date_range"] == {"start_date": "2020-02-03", "end_date": "2020-12-01"}
     assert read_rows(reference.uri) == rows
     legacy = tmp_path / "legacy.parquet"
-    pq.write_table(table.rename_columns(["selection_reason" if name == "rejection_reason" else name
-                                        for name in table.column_names]), legacy)
+    old_rows = []
+    for row in rows:
+        old = dict.fromkeys(LEGACY_SCHEMA.names)
+        old.update(saos_id=row["saos_id"], source_json=json.dumps({"data": {
+            "id": row["saos_id"], "judgmentDate": row["judgment_date"],
+        }}), selection_status="rejected", selection_reason="Missing judgment text")
+        old_rows.append(old)
+    pq.write_table(pa.Table.from_pylist(old_rows, schema=LEGACY_SCHEMA), legacy)
     assert read_rows(legacy) == rows
 
 
