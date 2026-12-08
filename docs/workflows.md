@@ -58,6 +58,8 @@ The local store and all three decorated pipelines were also verified with an S3 
 
 S3 is optional; orchestration and inference still run locally. Sync the `s3` group separately, using the same environment that runs ZenML and marimo. Supply the bucket's region and credentials via the AWS SDK credential chain (for example, `AWS_PROFILE` for an existing profile). Do not put access keys in notebook fields or stack commands.
 
+Sign in with `aws sso login --profile your-profile` for an IAM Identity Center profile, or `aws login --profile your-profile` for an AWS login profile. The `s3` group includes the AWS CRT dependency required by `aws login`. After syncing an existing environment, restart marimo before retrying.
+
 ```bash
 uv sync --locked --group s3 --group exploration --extra pytorch-macos
 export AWS_PROFILE=your-profile
