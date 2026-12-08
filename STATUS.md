@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+Checked data_report/data_report.ipynb against the assignment brief. The outline includes both parts, all eight required topics, appendices and the division of work. Report content, dataset diagnostics, executed outputs and the README link remain pending.
+
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
 
 Added independent context_words_before/context_words_after in processing targets.yaml on feat/configurable-amount-context, branched from the latest fix/extraction-amount-contexts. Defaults remain 5/5, zero disables one side, and oversized limits stop at source boundaries. Strict typed validation rejects invalid counts; both matching and preliminary operative screening use the configured values. Context changes invalidate incompatible processing checkpoints. Published as PR #70 targeting fix/extraction-amount-contexts, assigned to Marcin-Brzykcy with review requested.
@@ -90,10 +92,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-10: Corrected the PR presentation by creating native GitHub stack #56 through the documented REST stacks API with ordered members [49, 48, 53, 54, 55]. Confirmed all five previously had stack=null, then independently verified stack membership and PR #55 at position 5/5. Updated all five descriptions to remove manual retarget instructions. No merge, auto-merge request, source changes, commits, pushes or runtime tests were performed; this status update remains local.
-
-- 2026-11-10: Added a full-text judgment-denial pass using all complete sentences, the existing cached pattern encoder, configured batch size and strict cosine threshold. No keyword or numeric-PLN gate applies to denial. A match stops further batches and monetary scanning, leaves the amount missing, skips all predictor extraction and forces rejection without output in normal/debug modes. Registered all 105 templates while keeping denial outside monetary-role competition and keyword configuration. Added threshold/batching/order/offset, no-further-extraction, debug-discard, invalid-template and version-29 checkpoint regressions; advanced extraction to version 30 and updated PROJECT/README. Focused tests: 205 passed, one skipped before the final configuration regressions. Full suite: 511 passed, four skipped, three existing SWIG warnings. No inference, dataset rewrite, commit or push; independent labeled evaluation of false denials remains pending.
 
 - 2026-11-10: Prepared the version-30 denial-screening implementation, regression tests and documentation for commit and publication on refactor/target-extraction/case-denial. Reviewed the complete diff and confirmed no whitespace errors. The validated implementation passed 511 offline tests with four skips; no source behavior changed after validation. Preserved the local native-stack status correction. No live inference or labeled-corpus evaluation was performed.
 
@@ -190,3 +188,7 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Opened GitHub revert PR #77 at the requested scope. Verified its sole parent is the #71 squash commit and its tree exactly matches the pre-squash main tree. Python lint, Python tests and PR title passed in GitHub CI. Landing awaits approval.
 
 - 2026-12-08: Opened PR #78 from the original #71 branch, moved the four open PRs from historical stack #75, and registered native stack #79 in order #78, #72, #73, #74 and #76. Verified all five bases and confirmed GitHub reports #72 mergeable against #78. Revert PR #77 remains open separately. No PR was merged.
+
+- 2026-12-08: Initialized the Jupyter report outline from the assignment brief. Verified that the notebook contains only Markdown headings.
+
+- 2026-12-08: Audited the outline against all six pages of the assignment and checked the relevant pipeline, artifact and preprocessing contracts. Confirmed coverage of the required headings and identified pending report content, including population coverage, record flow, exploration, measurement and limitations. The report still needs a named dataset, visible results and its README path. The notebook and pipeline were left unchanged.
