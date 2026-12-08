@@ -6,7 +6,7 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
-Checked data_report/data_report.ipynb against the assignment brief. The outline includes both parts, all eight required topics, appendices and the division of work. Report content, dataset diagnostics, executed outputs and the README link remain pending.
+Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
 
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
 
@@ -92,16 +92,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-10: Prepared the version-30 denial-screening implementation, regression tests and documentation for commit and publication on refactor/target-extraction/case-denial. Reviewed the complete diff and confirmed no whitespace errors. The validated implementation passed 511 offline tests with four skips; no source behavior changed after validation. Preserved the local native-stack status correction. No live inference or labeled-corpus evaluation was performed.
-
-- 2026-11-10: Opened PR #57, Reject denied judgments before target extraction, from refactor/target-extraction/case-denial to the latest stack branch refactor/acquisition-rebuild (#55). Appended it through the native stacks REST API to stack #56 and independently verified position 6/6 with order [49, 48, 53, 54, 55, 57]. The change contains only denial-screening work relative to #55; offline validation remains 511 passed and four skipped, and diff whitespace checks pass. Runtime code is unchanged by PR publication. Final CI/review verification follows the status-only commit; no merge or auto-merge request was made.
-
-- 2026-11-11: Resolved STATUS.md conflicts while rebasing refactor/target-search onto 7ae36eb, which includes merged preprocessing PR #49. Preserved both implementations and their relevant status history, removed obsolete feasibility-summary text and retained only the latest 50 log entries. Application source and tests applied without conflicts; git diff --check passed. Tests could not run because uv and the repository .venv are absent. No remote changes were made; runtime validation and publishing the rebased branch remain pending.
-
-- 2026-11-11: Integrated main at 3dac28a into refactor/acquisition-structure to resolve PR #53 conflicts after PR #48 was squash-merged. Reconciled STATUS.md and retained the latest 50 log entries. Omitted a duplicate legacy-path growth test after confirming it is identical to tests/embeddings/test_sentence_growth.py apart from the migrated package namespace. Preserved source behavior, installed-package tests and branch history. Runtime tests remain blocked by missing uv and .venv; CI validation remains pending.
-
-- 2026-11-11: Integrated main at 42ef346 into feature/target-patterns for PR #54 after PR #53 landed. Resolved PROJECT.md by retaining the 93-template configuration documentation and reconciled STATUS.md with current main history. Preserved configured patterns, eligibility tests and version-28 matcher behavior. Local runtime tests remain unavailable without uv/.venv; GitHub CI validation is required before the requested squash merge.
 
 - 2026-11-12: Integrated current main into PR #55 without rewriting published history. Retained the version-29 first-monetary-prefix matcher and its tests, all 93 role templates, and the installed package structure. Reconciled documentation and status history after the earlier stack layers were squash-merged. Removed version-bump assertions, configuration-specific keyword/template checks and obsolete directional-growth tests. Decoupled CLI/preprocessing checks from editable feature/path defaults. Behavioral parsing, validation and resume checks remain; Full offline validation: 460 passed, four skipped, with three existing SWIG warnings. GitHub checks passed and PR #55 was squash-merged at 609cd7d; no review threads remained.
 
@@ -192,3 +182,13 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Initialized the Jupyter report outline from the assignment brief. Verified that the notebook contains only Markdown headings.
 
 - 2026-12-08: Audited the outline against all six pages of the assignment and checked the relevant pipeline, artifact and preprocessing contracts. Confirmed coverage of the required headings and identified pending report content, including population coverage, record flow, exploration, measurement and limitations. The report still needs a named dataset, visible results and its README path. The notebook and pipeline were left unchanged.
+
+- 2026-12-08: Expanded the data report with a broad predictive question and dataset-independent methods based on the documented pipeline. Added a record-flow table, exploration and validation plans, a data dictionary and the README link. Artifact details, counts, plots and team roles await the report dataset and team input.
+
+- 2026-12-08: Adopted the revised research question about the suitability of SAOS data for compensation estimation. Aligned the study plan, exploration and limitations with data assessment and kept predictive evaluation as future work.
+
+- 2026-12-08: Treated the report question as a descriptive assessment of data quality. Aligned the measures and analysis plan with completeness, agreement with manual review, and comparisons across judgment groups.
+
+- 2026-12-08: Added a sentence introducing the unit, population, measures and comparison in the data report.
+
+- 2026-12-08: Revised the report prose to use impersonal phrasing throughout.

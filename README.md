@@ -86,6 +86,8 @@ For embeddings alone, use `uv sync --locked`. PyTorch and Transformers are base 
 
 See the [notebook quick start](notebooks/README.md) to create a dataset or explore an existing one in your browser.
 
+The Polish [data report](data_report/data_report.ipynb) describes the study design and how SAOS data are prepared and assessed for compensation estimation.
+
 ## Download and process data
 
 Run the two independent commands from the repository root:
