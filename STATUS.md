@@ -93,8 +93,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 
 ## Log
 
-- 2026-11-15: Refactored acquisition, embeddings/target matching, Basal/features and preprocessing configuration into per-module settings.py schemas sharing an explicit-input Pydantic BaseSettings policy. YAML loading and explicit CLI precedence remain unchanged; environment, dotenv, secrets and automatic CLI sources are disabled. Retained dictionary/None compatibility entry points, strict types, source wording, feature/pattern order, code-controlled revisions/prompts/rules and existing date/device logic. Added Pydantic dependencies and locked them, compatibility/schema tests and settings guidance in docs, PROJECT.md and AGENTS.md. Used atomic commits with single-line Conventional Commit messages, starting with characterization tests. Final validation: 558 tests passed, four skipped, three existing SWIG warnings; Ruff, CLI help and whitespace checks passed. All 532 legacy/new boundary comparisons agreed, including a corrected large-integer edge case; the default runtime configuration and checkpoint signature match the captured pre-refactor baseline. No YAML, extractor-version, dataset, model-weight or inference changes. The new branch is based on docs/topic-guides for the next layer of stack #62; remote CI/review remains pending.
-
 - 2026-11-15: Shortened added settings documentation to source precedence and schema links. Code and main README unchanged; links and whitespace checked.
 
 - 2026-11-15: Implemented the approved YAML/runtime split in draft PR #64. Added root dotenv/environment loading, model/revision overrides and .env.example; retained CLI priority, strict final validation, legacy YAML fallbacks and unchanged defaults. Tests cover precedence, rejected overrides, cwd independence and checkpoint compatibility. Validation: 580 passed, four skipped, Ruff/CLI help passed; default config/signature match the pre-refactor baseline. Updated source guidance briefly; no model inference or dataset changes.
@@ -192,3 +190,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Branched the processing diagram to show record exclusion at selection, amount extraction and feature review, and added the GUGiK metadata input.
 
 - 2026-12-08: Shortened the selection outline to state the effect of processing on dataset inclusion without repeating exclusion reasons.
+
+- 2026-12-08: Updated the notebook's image reference to the renamed processing diagram showing record exclusion paths.
