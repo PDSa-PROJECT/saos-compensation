@@ -16,6 +16,7 @@ from saos_dataset.settings import FiniteNumber, NonblankString
 from saos_dataset.storage.parquet import split_judgment
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, write_artifact
+from saos_workflows.cancellation import check_stop
 from saos_workflows.pipelines.collection_journal import CollectionJournal
 from saos_workflows.settings import RowSelectionSettings
 from saos_workflows.progress import log_progress
@@ -84,6 +85,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session, journal):
     court_pages = []
     page = 0
     while True:
+        check_stop()
         key = f"courts/{page}"
         payload = journal.read(key) if journal.resuming else None
         if payload is None:
@@ -102,6 +104,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session, journal):
     for phrase_index, phrase in enumerate(phrases):
         page = 0
         while True:
+            check_stop()
             key = f"search/{phrase_index}/{page}"
             result = journal.read(key) if journal.resuming else None
             if result is None:
@@ -111,6 +114,7 @@ def collect_rows(start, end, phrases, max_records, timeout, session, journal):
                 result = {"ids": [item["id"] for item in fetched["items"]], "next": api.has_next_page(fetched)}
                 journal.write(key, result)
             for identifier in result["ids"]:
+                check_stop()
                 if identifier in seen:
                     continue
                 seen.add(identifier)
@@ -201,6 +205,7 @@ def collect_cases_step(start_date: str, end_date: str, phrases: list[str],
         "drop_rejected": options.drop_rejected,
     }
     context = get_step_context()
+    check_stop()
     journal = CollectionJournal(context.get_output_materializer().artifact_store, parameters, resume_id)
     saved = published = 0
     first = last = None

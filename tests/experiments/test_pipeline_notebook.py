@@ -6,10 +6,13 @@ from functools import partial
 from importlib import import_module
 from pathlib import Path
 import runpy
+from threading import Event, Thread
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+
+from saos_workflows.cancellation import check_stop
 
 pytest.importorskip("marimo")
 
@@ -95,6 +98,67 @@ def test_opening_notebook_does_not_run_pipelines(runner):
     assert all(definitions[name] is None for name in ("collection_result", "target_result", "feature_result"))
     assert definitions["target_form"].value is None
     assert definitions["feature_form"].value is None
+
+
+def test_stop_signals_the_worker_and_blocks_overlapping_submissions(runner, monkeypatch):
+    """Stop a submitted stage between operations without terminating the notebook.
+
+    args:
+        runner: Notebook and its controlled execution functions.
+        monkeypatch: Substitute a browser-mode thread with deterministic synchronization.
+    returns:
+        None.
+    """
+    app, _, _ = runner
+    _, definitions = app.run()
+    entered, finish = Event(), Event()
+    workers = []
+
+    def create_worker(**kwargs):
+        """Track the thread to verify the stop and cleanup before leaving the test.
+
+        args:
+            kwargs: Thread target and options.
+        returns:
+            Worker executing the real notebook submission handler.
+        """
+        worker = Thread(**kwargs)
+        workers.append(worker)
+        return worker
+
+    def pipeline(**parameters):
+        """Wait inside a controlled operation, then reach the next pipeline stop check.
+
+        args:
+            parameters: Unused stage inputs in the controlled pipeline.
+        returns:
+            None; raising once the active notebook requests a stop.
+        """
+        entered.set()
+        assert finish.wait(3)
+        check_stop()
+        pytest.fail("The worker continued after the stop request")
+
+    monkeypatch.setattr("marimo.Thread", create_worker)
+    monkeypatch.setattr("marimo.app_meta", lambda: SimpleNamespace(mode="run"))
+    start = definitions["start_stage"]
+    report = definitions["set_collection_outcome"]
+    start(pipeline, "collect_cases", {}, ("Local", "saos_datasets"), report)
+    try:
+        assert entered.wait(3)
+        with pytest.raises(RuntimeError, match="current run"):
+            start(pipeline, "find_targets", {}, ("Local", "saos_datasets"), report)
+        definitions["request_stop"](None)
+        assert definitions["get_run_status"]().startswith("Stopping")
+    finally:
+        finish.set()
+        workers[0].join(3)
+    assert not workers[0].is_alive()
+    assert definitions["get_run_status"]() is None
+    result, error, status = definitions["get_collection_outcome"]()
+    assert result is error is None
+    assert status.startswith("Stopped.") and "Collection ID" in status
+    check_stop()  # A later invocation is not bound to the stopped run.
 
 
 def test_saved_dataset_dropdowns_keep_exact_ids_without_running(runner, monkeypatch):

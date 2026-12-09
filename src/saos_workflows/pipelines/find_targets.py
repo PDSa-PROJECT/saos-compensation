@@ -14,6 +14,7 @@ from saos_dataset.extraction.targets.amounts import extract_award
 from saos_dataset.storage.parquet import selected_record
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
+from saos_workflows.cancellation import check_stop
 from saos_workflows.settings import RowLimit, RowSelectionSettings
 from saos_workflows.progress import log_progress
 
@@ -32,6 +33,7 @@ async def find_target_rows(rows, config, *, extractor=None):
     output = []
     log_progress("find_targets", f"Processing {len(rows)} input rows")
     for index, row in enumerate(rows, start=1):
+        check_stop()
         log_progress("find_targets", f"Judgment {row['saos_id']} ({index}/{len(rows)})")
         if row["selection_status"] != "selected":
             log_progress("find_targets", f"Skipped: {row['rejection_reason'] or row['selection_status']}")
@@ -61,6 +63,7 @@ def find_targets_step(cases: ParquetArtifact, config_dir: str | None = None,
     returns:
         Parquet reference published through the configured artifact store.
     """
+    check_stop()
     options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
     log_progress("find_targets", "Reading input artifact; embedding model loads when needed")
