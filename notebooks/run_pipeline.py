@@ -13,8 +13,8 @@ def _():
     returns:
         UI, execution helpers and the three existing pipelines.
     """
-    from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
+    from threading import Lock
     from uuid import UUID
 
     import marimo as mo
@@ -25,17 +25,17 @@ def _():
     from saos_workflows.execution import run_local_stage, run_s3_stage
     from saos_workflows.progress import log_progress
     from saos_workflows.catalogue import list_stage_datasets
+    from saos_workflows.cancellation import RunStop, check_stop, stop_scope
 
-    return Path, ThreadPoolExecutor, UUID, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, run_local_stage, run_s3_stage
+    return Lock, Path, RunStop, UUID, check_stop, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, run_local_stage, run_s3_stage, stop_scope
 
 
 @app.cell
-def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_stage):
+def _(Path, UUID, log_progress, mo, run_local_stage, run_s3_stage):
     """Define shared submission validation, execution and result display.
 
     args:
         Path: Explicit local path handling.
-        ThreadPoolExecutor: Isolated thread for synchronous ZenML execution.
         UUID: Exact artifact-version ID validation.
         log_progress: Immediately flushed terminal progress.
         mo: marimo display functions.
@@ -83,14 +83,13 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
         returns:
             Completed run identity and created Parquet location, without table loading.
         """
-        # Extraction steps use asyncio.run; isolate them from the notebook's event loop.
         backend, location = destination
         execute = run_local_stage if backend == "Local" else run_s3_stage
         log_progress(stage, f"Starting; output destination ({backend}): {location}")
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            run = executor.submit(execute, pipeline, parameters, location).result()
+        run = execute(pipeline, parameters, location)
         version = run.steps[f"{stage}_step"].outputs["output"][0]
         uri = version.load().uri
+        collection = (getattr(version, "run_metadata", {}) or {}) if stage == "collect_cases" else {}
         log_progress(stage, f"Completed run {run.id}; artifact {version.id}; saved {uri}")
         return {
             "stage": stage,
@@ -101,30 +100,149 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             "output_directory": uri.rsplit("/", 1)[0],
             "parquet_path": uri,
             "parameters": parameters,
+            **{key: collection[key] for key in ("collection_id", "failed_judgments") if key in collection},
         }
 
-    def show_result(result, error):
+    def show_result(result, error, status):
         """Display successful publication separately from execution failures.
 
         args:
             result: Completed stage summary, or None.
             error: Failure message, or None.
+            status: Running or stopped message, or None for other outcomes.
         returns:
             marimo output with a copyable file path and artifact ID.
         """
+        if status is not None:
+            return mo.callout(status, kind="warn" if status.startswith("Stopped") else "info")
         if error is not None:
             log_progress("runner", error)
             return mo.callout(mo.plain_text(error), kind="danger")
         if result is None:
             return mo.md("Not run. Submit this stage's form to start it.")
+        failures = result.get("failed_judgments", 0)
+        notice = (mo.callout(f"Incomplete collection: {failures} judgments could not be fetched. "
+                             f"Enter {result['collection_id']} as the Resume collection ID and submit again.", kind="warn")
+                  if failures else mo.callout("Completed. Created artifact details are shown below.", kind="success"))
         return mo.vstack([
-            mo.callout("Completed. Created artifact details are shown below.", kind="success"),
+            notice,
             mo.md("**Created Parquet file** — use Browse / refresh in the exploration notebook to select this dataset:"),
             mo.plain_text(result["parquet_path"]),
             mo.json(result),
         ])
 
     return execute_stage, extraction_parameters, show_result
+
+
+@app.cell
+def _(Lock, RunStop, check_stop, execute_stage, log_progress, mo, stop_scope):
+    """Keep the browser responsive and stop the single active stage cooperatively.
+
+    args:
+        Lock: Guard for requests crossing the notebook and worker threads.
+        RunStop: Stop flag for one invocation.
+        check_stop: Guard before starting pipeline work.
+        execute_stage: Synchronous local pipeline invocation.
+        log_progress: Terminal progress display.
+        mo: marimo thread and state tools.
+        stop_scope: Bind the stop flag to the worker and its pipeline code.
+    returns:
+        Submission and stop handlers, and read-only state for result cells.
+    """
+    _lock = Lock()
+    _active = {}
+    # The stop callback must refresh the cell that owns its button.
+    get_run_status, _set_run_status = mo.state(None, allow_self_loops=True)
+    get_collection_outcome, set_collection_outcome = mo.state((None, None, None))
+    get_target_outcome, set_target_outcome = mo.state((None, None, None))
+    get_feature_outcome, set_feature_outcome = mo.state((None, None, None))
+
+    def request_stop(_value):
+        """Signal the active run without waiting for it to unwind.
+
+        args:
+            _value: Previous stop-button value.
+        returns:
+            None.
+        """
+        with _lock:
+            if stop := _active.get("stop"):
+                stop.requested.set()
+                _set_run_status("Stopping… waiting for the current operation to finish.")
+
+    def start_stage(pipeline, stage, parameters, destination, report):
+        """Run one submitted stage in the background when opened in a browser.
+
+        args:
+            pipeline: Submitted pipeline callable.
+            stage: Name of the pipeline.
+            parameters: Validated stage arguments.
+            destination: Snapshot of the selected output destination.
+            report: Setter for the stage's result and error state.
+        returns:
+            None.
+        """
+        with _lock:
+            if _active:
+                raise RuntimeError("Wait for the current run to finish or stop it first.")
+            stop = _active["stop"] = RunStop()
+            _set_run_status(f"Running {stage}…")
+            report((None, None, "Running…"))
+
+        def work():
+            """Run the selected stage and report whether it completed, failed or stopped.
+
+            args:
+                None.
+            returns:
+                None.
+            """
+            try:
+                with stop_scope(stop):
+                    check_stop()
+                    result = execute_stage(pipeline, stage, parameters, destination)
+            except Exception as error:
+                if stop.observed:
+                    hint = (" Use the Collection ID from the terminal to resume saved work."
+                            if stage == "collect_cases" else " Start the stage again from its saved input.")
+                    log_progress(stage, "Stopped by user.")
+                    report((None, None, f"Stopped. No new dataset was published.{hint}"))
+                else:
+                    hint = (" If a Collection ID was printed in the terminal, use it to resume saved work."
+                            if stage == "collect_cases" else "")
+                    report((None, f"{stage} failed: {error}{hint}", None))
+            else:
+                report((result, None, None))
+            finally:
+                with _lock:
+                    _active.clear()
+                    _set_run_status(None)
+
+        if mo.app_meta().mode in {"run", "edit"}:
+            mo.Thread(target=work, daemon=True).start()
+        else:
+            work()
+
+    return get_collection_outcome, get_feature_outcome, get_run_status, get_target_outcome, request_stop, set_collection_outcome, set_feature_outcome, set_target_outcome, start_stage
+
+
+@app.cell
+def _(get_run_status, mo, request_stop):
+    """Show a stop button separately from the reactive stage forms.
+
+    args:
+        get_run_status: Current running or stopping notice.
+        mo: marimo display tools.
+        request_stop: Callback that signals the active worker.
+    returns:
+        None.
+    """
+    _status = get_run_status()
+    # Keep the widget bound to the notebook rather than to a temporary output value.
+    stop_run_button = mo.ui.button(on_click=request_stop, label="Stop current run", kind="danger",
+                                   disabled=_status is None or _status.startswith("Stopping"))
+    mo.hstack([stop_run_button, mo.md(_status or "No active run.")], justify="start", align="center")
+    return (stop_run_button,)
 
 
 @app.cell
@@ -208,7 +326,7 @@ def _(list_stage_datasets, mo):
         except Exception as error:
             options, errors = {}, [f"Could not list saved datasets: {error}"]
         selected = None
-        if completed:
+        if completed and not completed.get("failed_judgments"):
             selected = next((label for label, identifier in options.items()
                              if identifier == completed["artifact_id"]), None)
             if selected is None:
@@ -237,9 +355,10 @@ def _(mo, output_destination):
         "start_date": mo.ui.date(value="2020-01-01", label="First judgment date"),
         "end_date": mo.ui.date(value="2020-12-31", label="Last judgment date"),
         "phrases": mo.ui.text_area(value="zadośćuczynienie", label="Search phrases — one per line"),
-        "max_records": mo.ui.number(start=0, step=1, value=4, label="Maximum fetched records (0 = all)"),
+        "max_records": mo.ui.number(start=0, step=1, value=4, label="Maximum judgments to attempt (0 = all)"),
         "timeout": mo.ui.number(start=0.1, step=0.1, value=30.0, label="HTTP timeout (seconds)"),
         "drop_rejected": mo.ui.checkbox(value=False, label="Drop filtered/rejected rows"),
+        "resume_id": mo.ui.text(label="Resume collection ID (blank starts a new collection)", full_width=True),
     }).form(submit_button_label="Collect cases")
     mo.vstack([
         mo.md("""
@@ -250,7 +369,8 @@ def _(mo, output_destination):
         Select existing inputs from the saved-dataset dropdowns below.
 
         ## 1. Collect cases
-        The cap counts fetched judgments before optional rejection filtering.
+        Each judgment is saved as it is processed. To resume, use the collection ID
+        printed in the terminal and keep the original destination and collection settings.
         """),
         collection_form,
     ])
@@ -258,24 +378,22 @@ def _(mo, output_destination):
 
 
 @app.cell
-def _(collect_cases, collection_directory, collection_form, execute_stage, mo, show_result):
+def _(collect_cases, collection_directory, collection_form, set_collection_outcome, start_stage):
     """Execute collection only from its submitted form snapshot.
 
     args:
         collect_cases: Existing collection pipeline.
         collection_directory: Destination captured when preparing the form.
         collection_form: Explicit collection submission.
-        execute_stage: Blocking stage execution with event-loop isolation.
-        mo: marimo progress display.
-        show_result: Publication result display.
+        set_collection_outcome: Collection result state setter.
+        start_stage: Handler for an explicit stage submission.
     returns:
-        Completed collection summary, or None on no submission or failure.
+        Submission snapshot used to order the result cell after submission.
     """
-    collection_result = None
-    _error = None
-    if collection_form.value is not None:
+    collection_submission = collection_form.value
+    if collection_submission is not None:
         try:
-            _values = collection_form.value
+            _values = collection_submission
             _parameters = {
                 "start_date": _values["start_date"].isoformat(),
                 "end_date": _values["end_date"].isoformat(),
@@ -284,11 +402,28 @@ def _(collect_cases, collection_directory, collection_form, execute_stage, mo, s
                 "timeout": _values["timeout"],
                 "drop_rejected": _values["drop_rejected"],
             }
-            with mo.status.spinner(title="Collecting cases…"):
-                collection_result = execute_stage(collect_cases, "collect_cases", _parameters, collection_directory)
+            if _resume_id := (_values.get("resume_id") or "").strip():
+                _parameters["resume_id"] = _resume_id
+            start_stage(collect_cases, "collect_cases", _parameters, collection_directory, set_collection_outcome)
         except Exception as _exception:
-            _error = f"Collection failed: {_exception}"
-    show_result(collection_result, _error)
+            set_collection_outcome((None, f"Collection failed: {_exception}", None))
+    return (collection_submission,)
+
+
+@app.cell
+def _(collection_submission, get_collection_outcome, show_result):
+    """Display collection results without starting another run on a state change.
+
+    args:
+        collection_submission: Submission snapshot, if any.
+        get_collection_outcome: Collection outcome state getter.
+        show_result: Publication result display.
+    returns:
+        Collection summary for downstream input preselection, if complete.
+    """
+    _ = collection_submission
+    collection_result, _error, _status = get_collection_outcome()
+    show_result(collection_result, _error, _status)
     return (collection_result,)
 
 
@@ -330,30 +465,43 @@ def _(catalogue_refresh, collection_result, dataset_selector, mo, output_destina
 
 
 @app.cell
-def _(execute_stage, extraction_parameters, find_targets, mo, show_result, target_directory, target_form):
+def _(extraction_parameters, find_targets, set_target_outcome, start_stage, target_directory, target_form):
     """Run target extraction only after its own explicit submission.
 
     args:
-        execute_stage: Blocking stage execution with event-loop isolation.
         extraction_parameters: Submitted configuration and ID validator.
         find_targets: Existing target pipeline.
-        mo: marimo progress display.
-        show_result: Publication result display.
+        set_target_outcome: Target result state setter.
+        start_stage: Handler for an explicit stage submission.
         target_directory: Destination captured when preparing the form.
         target_form: Explicit target submission.
     returns:
-        Completed target summary, or None on no submission or failure.
+        Submission snapshot used to order the result cell after submission.
     """
-    target_result = None
-    _error = None
-    if target_form.value is not None:
+    target_submission = target_form.value
+    if target_submission is not None:
         try:
-            _parameters = extraction_parameters(target_form.value)
-            with mo.status.spinner(title="Finding targets…"):
-                target_result = execute_stage(find_targets, "find_targets", _parameters, target_directory)
+            _parameters = extraction_parameters(target_submission)
+            start_stage(find_targets, "find_targets", _parameters, target_directory, set_target_outcome)
         except Exception as _exception:
-            _error = f"Target extraction failed: {_exception}"
-    show_result(target_result, _error)
+            set_target_outcome((None, f"Target extraction failed: {_exception}", None))
+    return (target_submission,)
+
+
+@app.cell
+def _(get_target_outcome, show_result, target_submission):
+    """Display target results without rerunning the submitted stage.
+
+    args:
+        get_target_outcome: Target outcome state getter.
+        show_result: Publication result display.
+        target_submission: Submission snapshot, if any.
+    returns:
+        Target summary for downstream input preselection, if complete.
+    """
+    _ = target_submission
+    target_result, _error, _status = get_target_outcome()
+    show_result(target_result, _error, _status)
     return (target_result,)
 
 
@@ -396,30 +544,43 @@ def _(catalogue_refresh, dataset_selector, mo, output_destination, target_result
 
 
 @app.cell
-def _(execute_stage, extract_features, extraction_parameters, feature_directory, feature_form, mo, show_result):
+def _(extract_features, extraction_parameters, feature_directory, feature_form, set_feature_outcome, start_stage):
     """Run feature extraction only after its own explicit submission.
 
     args:
-        execute_stage: Blocking stage execution with event-loop isolation.
         extract_features: Existing feature pipeline.
         extraction_parameters: Submitted configuration and ID validator.
         feature_directory: Destination captured when preparing the form.
         feature_form: Explicit feature submission.
-        mo: marimo progress display.
+        set_feature_outcome: Feature result state setter.
+        start_stage: Handler for an explicit stage submission.
+    returns:
+        Submission snapshot used to order the result cell after submission.
+    """
+    feature_submission = feature_form.value
+    if feature_submission is not None:
+        try:
+            _parameters = extraction_parameters(feature_submission)
+            start_stage(extract_features, "extract_features", _parameters, feature_directory, set_feature_outcome)
+        except Exception as _exception:
+            set_feature_outcome((None, f"Feature extraction failed: {_exception}", None))
+    return (feature_submission,)
+
+
+@app.cell
+def _(feature_submission, get_feature_outcome, show_result):
+    """Display feature results without rerunning the submitted stage.
+
+    args:
+        feature_submission: Submission snapshot, if any.
+        get_feature_outcome: Feature outcome state getter.
         show_result: Publication result display.
     returns:
-        Completed feature summary, or None on no submission or failure.
+        Completed feature summary, or None.
     """
-    feature_result = None
-    _error = None
-    if feature_form.value is not None:
-        try:
-            _parameters = extraction_parameters(feature_form.value)
-            with mo.status.spinner(title="Extracting features…"):
-                feature_result = execute_stage(extract_features, "extract_features", _parameters, feature_directory)
-        except Exception as _exception:
-            _error = f"Feature extraction failed: {_exception}"
-    show_result(feature_result, _error)
+    _ = feature_submission
+    feature_result, _error, _status = get_feature_outcome()
+    show_result(feature_result, _error, _status)
     return (feature_result,)
 
 

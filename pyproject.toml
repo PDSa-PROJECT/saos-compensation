@@ -52,6 +52,7 @@ exploration = [
 ]
 s3 = [
     "boto3",
+    "botocore[crt]",
     "s3fs>2022.3.0,!=2025.3.1",
 ]
 test = [

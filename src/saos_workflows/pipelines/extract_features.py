@@ -18,6 +18,7 @@ from saos_dataset.processing.pipeline import check_device
 from saos_dataset.storage.parquet import selected_record
 
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
+from saos_workflows.cancellation import check_stop
 from saos_workflows.settings import RowLimit, RowSelectionSettings
 from saos_workflows.progress import log_progress
 
@@ -38,6 +39,7 @@ async def extract_feature_rows(rows, config, server, *, localities=None, extract
     output = []
     log_progress("extract_features", f"Processing {len(rows)} input rows")
     for index, row in enumerate(rows, start=1):
+        check_stop()
         log_progress("extract_features", f"Judgment {row['saos_id']} ({index}/{len(rows)})")
         if row["selection_status"] != "selected":
             log_progress("extract_features", f"Skipped: {row['rejection_reason'] or row['selection_status']}")
@@ -78,6 +80,7 @@ async def extract_with_worker(rows, config):
     returns:
         Feature-enriched judgment mappings.
     """
+    check_stop()
     if not any(
         row["selection_status"] == "selected"
         and row["target_json"] is not None
@@ -90,6 +93,7 @@ async def extract_with_worker(rows, config):
     localities = load_locality_context(
         config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
     )
+    check_stop()
     check_device(config["system_one"]["device"])
     log_progress("extract_features", f"Starting Basal worker on {config['system_one']['device']}")
     async with open_server(config["system_one"], Path(config["paths"]["model_cache_path"])) as server:
@@ -110,6 +114,7 @@ def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None,
     returns:
         Parquet reference published through the configured artifact store.
     """
+    check_stop()
     options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
     config = load_config(config_dir)
     log_progress("extract_features", "Reading input artifact")

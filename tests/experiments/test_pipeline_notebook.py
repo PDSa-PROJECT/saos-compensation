@@ -6,10 +6,13 @@ from functools import partial
 from importlib import import_module
 from pathlib import Path
 import runpy
+from threading import Event, Thread
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+
+from saos_workflows.cancellation import check_stop
 
 pytest.importorskip("marimo")
 
@@ -48,8 +51,11 @@ def runner(monkeypatch):
         """
         asyncio.run(complete())
         calls.append((stage, parameters))
+        metadata = ({"collection_id": parameters["resume_id"], "failed_judgments": 1}
+                    if stage == "collect_cases" and "resume_id" in parameters else {})
         version = SimpleNamespace(
             id=identifiers[stage], load=lambda: SimpleNamespace(uri=f"/artifacts/{stage}/data.parquet"),
+            run_metadata=metadata,
         )
         return SimpleNamespace(
             id=str(uuid4()), name=stage,
@@ -92,6 +98,67 @@ def test_opening_notebook_does_not_run_pipelines(runner):
     assert all(definitions[name] is None for name in ("collection_result", "target_result", "feature_result"))
     assert definitions["target_form"].value is None
     assert definitions["feature_form"].value is None
+
+
+def test_stop_signals_the_worker_and_blocks_overlapping_submissions(runner, monkeypatch):
+    """Stop a submitted stage between operations without terminating the notebook.
+
+    args:
+        runner: Notebook and its controlled execution functions.
+        monkeypatch: Substitute a browser-mode thread with deterministic synchronization.
+    returns:
+        None.
+    """
+    app, _, _ = runner
+    _, definitions = app.run()
+    entered, finish = Event(), Event()
+    workers = []
+
+    def create_worker(**kwargs):
+        """Track the thread to verify the stop and cleanup before leaving the test.
+
+        args:
+            kwargs: Thread target and options.
+        returns:
+            Worker executing the real notebook submission handler.
+        """
+        worker = Thread(**kwargs)
+        workers.append(worker)
+        return worker
+
+    def pipeline(**parameters):
+        """Wait inside a controlled operation, then reach the next pipeline stop check.
+
+        args:
+            parameters: Unused stage inputs in the controlled pipeline.
+        returns:
+            None; raising once the active notebook requests a stop.
+        """
+        entered.set()
+        assert finish.wait(3)
+        check_stop()
+        pytest.fail("The worker continued after the stop request")
+
+    monkeypatch.setattr("marimo.Thread", create_worker)
+    monkeypatch.setattr("marimo.app_meta", lambda: SimpleNamespace(mode="run"))
+    start = definitions["start_stage"]
+    report = definitions["set_collection_outcome"]
+    start(pipeline, "collect_cases", {}, ("Local", "saos_datasets"), report)
+    try:
+        assert entered.wait(3)
+        with pytest.raises(RuntimeError, match="current run"):
+            start(pipeline, "find_targets", {}, ("Local", "saos_datasets"), report)
+        definitions["request_stop"](None)
+        assert definitions["get_run_status"]().startswith("Stopping")
+    finally:
+        finish.set()
+        workers[0].join(3)
+    assert not workers[0].is_alive()
+    assert definitions["get_run_status"]() is None
+    result, error, status = definitions["get_collection_outcome"]()
+    assert result is error is None
+    assert status.startswith("Stopped.") and "Collection ID" in status
+    check_stop()  # A later invocation is not bound to the stopped run.
 
 
 def test_saved_dataset_dropdowns_keep_exact_ids_without_running(runner, monkeypatch):
@@ -163,6 +230,30 @@ def test_collection_submission_prefills_but_does_not_run_targets(runner):
     assert definitions["target_form"].element.value["artifact_id"] == identifiers["collect_cases"]
     assert definitions["target_form"].value is None
     assert definitions["target_result"] is None
+
+
+def test_resume_form_forwards_id_and_does_not_prefill_an_incomplete_output(runner):
+    """Keep the collection ID in the runner without treating partial data as complete.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+    resume_id = str(uuid4())
+    form = SimpleNamespace(value={
+        "start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+        "max_records": 4, "timeout": 30.0, "drop_rejected": False, "resume_id": f" {resume_id} ",
+    })
+    outputs, definitions = app.run(defs={
+        "collection_form": form, "collection_directory": ("Local", "saos_datasets"),
+    })
+    assert [stage for stage, _ in calls] == ["collect_cases"]
+    assert calls[0][1]["resume_id"] == resume_id
+    assert definitions["collection_result"]["collection_id"] == resume_id
+    assert definitions["target_form"].element.value["artifact_id"] is None
+    assert "Incomplete collection: 1" in "".join(getattr(output, "text", "") for output in outputs)
 
 
 @pytest.mark.parametrize("stage, form_name, result_name", [
