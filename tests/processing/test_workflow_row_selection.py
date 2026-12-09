@@ -3,6 +3,7 @@
 from copy import deepcopy
 from decimal import Decimal
 from importlib import import_module
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -90,25 +91,27 @@ def test_extraction_limits_before_work_and_filters_afterward(monkeypatch, stage,
 
 
 @pytest.mark.parametrize("drop_rejected", [False, True])
-def test_collection_drops_after_the_acquisition_cap(monkeypatch, drop_rejected):
+def test_collection_drops_after_the_acquisition_cap(monkeypatch, tmp_path, drop_rejected):
     """Keep acquisition limits independent of the number of selected output rows.
 
     args:
         monkeypatch: Controlled collection and publication boundaries.
+        tmp_path: Isolated checkpoint directory.
         drop_rejected: Whether to omit unselected records.
     returns:
         None.
     """
     module = import_module("saos_workflows.pipelines.collect_cases")
-    rows = [{"saos_id": identifier, "selection_status": status} for identifier, status in
+    rows = [{"saos_id": identifier, "selection_status": status, "judgment_date": None} for identifier, status in
             enumerate(["filtered", "selected", "rejected"], start=1)]
     calls = []
 
-    def collect(*args):
+    def collect(*args, **kwargs):
         """Return three records after one bounded collection call.
 
         args:
             args: Effective collection parameters.
+            kwargs: Durable collection journal.
         returns:
             Selected and unselected records within the requested cap.
         """
@@ -131,6 +134,10 @@ def test_collection_drops_after_the_acquisition_cap(monkeypatch, drop_rejected):
 
     monkeypatch.setattr(module, "collect_case_rows", collect)
     monkeypatch.setattr(module, "write_artifact", publish)
+    monkeypatch.setattr(module, "get_step_context", lambda: SimpleNamespace(
+        get_output_materializer=lambda: SimpleNamespace(artifact_store=SimpleNamespace(path=str(tmp_path), open=open)),
+        add_output_metadata=lambda metadata: None,
+    ))
     module.collect_cases_step.entrypoint(
         "2020-01-01", "2020-12-31", ["zadośćuczynienie"], max_records=3, drop_rejected=drop_rejected,
     )

@@ -94,7 +94,7 @@ def execution_identity():
     return identity
 
 
-def write_artifact(rows, *, stage, parameters, config=None):
+def write_artifact(rows, *, stage, parameters, config=None, date_bounds=None):
     """Stage validated rows until ZenML publishes the step output.
 
     args:
@@ -102,12 +102,15 @@ def write_artifact(rows, *, stage, parameters, config=None):
         stage: Pipeline stage responsible for these rows.
         parameters: Result-affecting stage parameters and effective defaults, without paths.
         config: Effective extraction settings, when the stage performs extraction.
+        date_bounds: Precomputed output dates when rows are supplied as a stream.
     returns:
         Reference to a staging file cleaned up after step execution.
     """
     context = get_step_context()
-    rows = list(rows)
-    bounds = judgment_date_range(rows)
+    if date_bounds is None:
+        rows = list(rows)
+        date_bounds = judgment_date_range(rows)
+    bounds = date_bounds
     created = datetime.now(timezone.utc)
     materializer = context.get_output_materializer()
     store_uri = getattr(materializer, "uri", "")

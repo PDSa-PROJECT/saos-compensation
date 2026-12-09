@@ -91,6 +91,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             run = executor.submit(execute, pipeline, parameters, location).result()
         version = run.steps[f"{stage}_step"].outputs["output"][0]
         uri = version.load().uri
+        collection = (getattr(version, "run_metadata", {}) or {}) if stage == "collect_cases" else {}
         log_progress(stage, f"Completed run {run.id}; artifact {version.id}; saved {uri}")
         return {
             "stage": stage,
@@ -101,6 +102,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             "output_directory": uri.rsplit("/", 1)[0],
             "parquet_path": uri,
             "parameters": parameters,
+            **{key: collection[key] for key in ("collection_id", "failed_judgments") if key in collection},
         }
 
     def show_result(result, error):
@@ -117,8 +119,12 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             return mo.callout(mo.plain_text(error), kind="danger")
         if result is None:
             return mo.md("Not run. Submit this stage's form to start it.")
+        failures = result.get("failed_judgments", 0)
+        notice = (mo.callout(f"Incomplete collection: {failures} judgments could not be fetched. "
+                             f"Enter {result['collection_id']} as the Resume collection ID and submit again.", kind="warn")
+                  if failures else mo.callout("Completed. Created artifact details are shown below.", kind="success"))
         return mo.vstack([
-            mo.callout("Completed. Created artifact details are shown below.", kind="success"),
+            notice,
             mo.md("**Created Parquet file** — use Browse / refresh in the exploration notebook to select this dataset:"),
             mo.plain_text(result["parquet_path"]),
             mo.json(result),
@@ -208,7 +214,7 @@ def _(list_stage_datasets, mo):
         except Exception as error:
             options, errors = {}, [f"Could not list saved datasets: {error}"]
         selected = None
-        if completed:
+        if completed and not completed.get("failed_judgments"):
             selected = next((label for label, identifier in options.items()
                              if identifier == completed["artifact_id"]), None)
             if selected is None:
@@ -237,9 +243,10 @@ def _(mo, output_destination):
         "start_date": mo.ui.date(value="2020-01-01", label="First judgment date"),
         "end_date": mo.ui.date(value="2020-12-31", label="Last judgment date"),
         "phrases": mo.ui.text_area(value="zadośćuczynienie", label="Search phrases — one per line"),
-        "max_records": mo.ui.number(start=0, step=1, value=4, label="Maximum fetched records (0 = all)"),
+        "max_records": mo.ui.number(start=0, step=1, value=4, label="Maximum judgments to attempt (0 = all)"),
         "timeout": mo.ui.number(start=0.1, step=0.1, value=30.0, label="HTTP timeout (seconds)"),
         "drop_rejected": mo.ui.checkbox(value=False, label="Drop filtered/rejected rows"),
+        "resume_id": mo.ui.text(label="Resume collection ID (blank starts a new collection)", full_width=True),
     }).form(submit_button_label="Collect cases")
     mo.vstack([
         mo.md("""
@@ -250,7 +257,8 @@ def _(mo, output_destination):
         Select existing inputs from the saved-dataset dropdowns below.
 
         ## 1. Collect cases
-        The cap counts fetched judgments before optional rejection filtering.
+        Each judgment is saved as it is processed. To resume, use the collection ID
+        printed in the terminal and keep the original destination and collection settings.
         """),
         collection_form,
     ])
@@ -284,10 +292,13 @@ def _(collect_cases, collection_directory, collection_form, execute_stage, mo, s
                 "timeout": _values["timeout"],
                 "drop_rejected": _values["drop_rejected"],
             }
+            if _resume_id := (_values.get("resume_id") or "").strip():
+                _parameters["resume_id"] = _resume_id
             with mo.status.spinner(title="Collecting cases…"):
                 collection_result = execute_stage(collect_cases, "collect_cases", _parameters, collection_directory)
         except Exception as _exception:
-            _error = f"Collection failed: {_exception}"
+            _error = (f"Collection failed: {_exception}\nIf a collection ID was printed in the terminal, "
+                      "you can submit it in Resume collection ID to keep the saved work.")
     show_result(collection_result, _error)
     return (collection_result,)
 

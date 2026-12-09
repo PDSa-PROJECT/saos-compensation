@@ -48,8 +48,11 @@ def runner(monkeypatch):
         """
         asyncio.run(complete())
         calls.append((stage, parameters))
+        metadata = ({"collection_id": parameters["resume_id"], "failed_judgments": 1}
+                    if stage == "collect_cases" and "resume_id" in parameters else {})
         version = SimpleNamespace(
             id=identifiers[stage], load=lambda: SimpleNamespace(uri=f"/artifacts/{stage}/data.parquet"),
+            run_metadata=metadata,
         )
         return SimpleNamespace(
             id=str(uuid4()), name=stage,
@@ -163,6 +166,30 @@ def test_collection_submission_prefills_but_does_not_run_targets(runner):
     assert definitions["target_form"].element.value["artifact_id"] == identifiers["collect_cases"]
     assert definitions["target_form"].value is None
     assert definitions["target_result"] is None
+
+
+def test_resume_form_forwards_id_and_does_not_prefill_an_incomplete_output(runner):
+    """Keep the collection ID in the runner without treating partial data as complete.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+    resume_id = str(uuid4())
+    form = SimpleNamespace(value={
+        "start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+        "max_records": 4, "timeout": 30.0, "drop_rejected": False, "resume_id": f" {resume_id} ",
+    })
+    outputs, definitions = app.run(defs={
+        "collection_form": form, "collection_directory": ("Local", "saos_datasets"),
+    })
+    assert [stage for stage, _ in calls] == ["collect_cases"]
+    assert calls[0][1]["resume_id"] == resume_id
+    assert definitions["collection_result"]["collection_id"] == resume_id
+    assert definitions["target_form"].element.value["artifact_id"] is None
+    assert "Incomplete collection: 1" in "".join(getattr(output, "text", "") for output in outputs)
 
 
 @pytest.mark.parametrize("stage, form_name, result_name", [

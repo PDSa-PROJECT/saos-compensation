@@ -16,6 +16,8 @@ uv run --no-sync marimo run notebooks/run_pipeline.py
 
 Click **Collect cases**, then **Find targets**, then **Extract features**. Start with the default limits. Each stage saves a Parquet file under `saos_datasets/` by default. If you already have a saved input for a stage, select it and skip the earlier stages.
 
+If collection stops or reports missing judgments, copy its **Collection ID** from the notebook or terminal, paste it into **Resume collection ID**, and submit with the same destination and collection settings.
+
 ## Explore a dataset
 
 ```bash
