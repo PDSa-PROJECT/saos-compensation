@@ -8,3 +8,8 @@ provider "aws" {
     }
   }
 }
+
+# ZENML_API_KEY supplies the service-account key without a variable/state input.
+provider "zenml" {
+  server_url = var.registration_url
+}

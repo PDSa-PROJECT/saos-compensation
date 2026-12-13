@@ -37,8 +37,7 @@ htmlcov/
 *.tfplan
 *.tfvars
 *.tfvars.json
-!infrastructure/terraform/terraform.tfvars
-!infrastructure/terraform/stack/terraform.tfvars
+!infrastructure/terraform/stacks/saos_project/terraform.tfvars
 crash.log
 crash.*.log
 

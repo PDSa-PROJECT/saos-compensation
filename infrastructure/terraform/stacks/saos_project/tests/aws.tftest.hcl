@@ -2,6 +2,9 @@ mock_provider "aws" {
   mock_data "aws_region" {
     defaults = { name = "eu-north-1" }
   }
+  mock_data "aws_subnet" {
+    defaults = { vpc_id = "vpc-0123456789abcdef0" }
+  }
   mock_data "aws_caller_identity" {
     defaults = { account_id = "123456789012" }
   }
@@ -55,8 +58,12 @@ run "orchestrator_without_step_operator" {
   # All providers are mocked: apply resolves upstream computed outputs offline.
   command = apply
 
+  module {
+    source = "../../modules/zenml_aws"
+  }
+
   variables {
-    aws_region             = "eu-north-1"
+    vpc_id                 = "vpc-0123456789abcdef0"
     private_server_url     = "http://10.43.0.10:8080"
     job_subnet_ids         = ["subnet-0123456789abcdef0"]
     job_security_group_ids = ["sg-0123456789abcdef0"]

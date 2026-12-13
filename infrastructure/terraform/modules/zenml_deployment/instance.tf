@@ -2,18 +2,28 @@ data "aws_ssm_parameter" "ami" {
   name = "/aws/service/ecs/optimized-ami/amazon-linux-2023/recommended/image_id"
 }
 
+data "aws_subnet" "server" {
+  id = var.subnet_id
+
+  lifecycle {
+    postcondition {
+      condition     = self.vpc_id == var.vpc_id
+      error_message = "The existing server subnet must belong to the selected VPC."
+    }
+  }
+}
+
 resource "aws_instance" "this" {
   ami                         = data.aws_ssm_parameter.ami.value
   instance_type               = var.settings.instance_type
-  subnet_id                   = var.subnet_id
-  associate_public_ip_address = true
+  subnet_id                   = data.aws_subnet.server.id
+  associate_public_ip_address = var.settings.associate_public_ip
   vpc_security_group_ids      = [aws_security_group.server.id]
   iam_instance_profile        = aws_iam_instance_profile.host.name
-  source_dest_check           = false
+  source_dest_check           = true
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    cluster_name    = aws_ecs_cluster.this.name
-    job_subnet_cidr = var.job_subnet_cidr
+    cluster_name = aws_ecs_cluster.this.name
   })
   user_data_replace_on_change = true
 

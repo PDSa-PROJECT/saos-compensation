@@ -1,6 +1,5 @@
-variable "aws_region" {
-  description = "Generated with the server outputs."
-  type        = string
+variable "vpc_id" {
+  type = string
 }
 
 variable "private_server_url" {
@@ -33,11 +32,6 @@ variable "job_security_group_ids" {
 
 variable "stack_name" {
   type = string
-}
-
-variable "registration_url" {
-  description = "Address reachable by Terraform through the SSM tunnel."
-  type        = string
 }
 
 variable "job" {

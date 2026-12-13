@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+install -d -o 1000 -g 1000 -m 0700 /var/lib/zenml
+cat >> /etc/ecs/ecs.config <<'EOF'
+ECS_CLUSTER=${cluster_name}
+ECS_ENABLE_AWSLOGS_EXECUTIONROLE_OVERRIDE=true
+ECS_RESERVED_MEMORY=128
+EOF
+
+systemctl enable --now amazon-ssm-agent
+# The ECS unit waits for cloud-init, so starting it synchronously would deadlock.
+systemctl enable --now --no-block ecs

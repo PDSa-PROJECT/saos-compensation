@@ -19,12 +19,12 @@ module "zenml_stack" {
     max_runtime_in_seconds       = tostring(var.job.max_runtime_seconds)
     keep_alive_period_in_seconds = "0"
     estimator_args = jsonencode({
-      subnets            = var.job_subnet_ids
+      subnets            = [for id in var.job_subnet_ids : data.aws_subnet.jobs[id].id]
       security_group_ids = var.job_security_group_ids
     })
     processor_args = jsonencode({
       network_config = {
-        subnets            = var.job_subnet_ids
+        subnets            = [for id in var.job_subnet_ids : data.aws_subnet.jobs[id].id]
         security_group_ids = var.job_security_group_ids
       }
     })
