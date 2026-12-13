@@ -86,7 +86,13 @@ For embeddings alone, use `uv sync --locked`. PyTorch and Transformers are base 
 
 See the [notebook quick start](notebooks/README.md) to create a dataset or explore an existing one in your browser.
 
-The Polish [data report](data_report/data_report.ipynb) describes the study design and how SAOS data are prepared and assessed for compensation estimation.
+The Polish [data report](data_report/data_report.ipynb) describes the study design and how SAOS data are prepared and assessed for compensation estimation. Its interactive marimo version presents the same study design and data description, followed by dataset selection and the dataset explorer. Run it from the repository root:
+
+```bash
+uv run --no-sync marimo run data_report/data_report_nb.py
+```
+
+Add `-- --directory <path>` to choose another dataset folder. Relative paths resolve against the repository root, so the notebook also works when launched from `data_report/`.
 
 ## Download and process data
 

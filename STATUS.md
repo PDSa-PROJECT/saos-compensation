@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+Added data_report/data_report_nb.py, the interactive marimo data report: the theory from data_report.ipynb (sections 1–3 with both diagrams), then dataset selection from a copy of notebooks/explore_dataset.py, and the outline of analysis sections 4–8 at the end. Relative dataset directories, including the default saos_datasets, resolve against the repository root, so it runs from data_report/ or the root. The original explorer and its tests are unchanged.
+
 Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. The Polish prose through section 3 was revised for clarity while retaining the study scope and methods. Later sections use short topic prompts. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
 
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
@@ -92,10 +94,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-15: Shortened added settings documentation to source precedence and schema links. Code and main README unchanged; links and whitespace checked.
-
-- 2026-11-15: Implemented the approved YAML/runtime split in draft PR #64. Added root dotenv/environment loading, model/revision overrides and .env.example; retained CLI priority, strict final validation, legacy YAML fallbacks and unchanged defaults. Tests cover precedence, rejected overrides, cwd independence and checkpoint compatibility. Validation: 580 passed, four skipped, Ruff/CLI help passed; default config/signature match the pre-refactor baseline. Updated source guidance briefly; no model inference or dataset changes.
 
 - 2026-11-16: Reduced the settings additions from 86 test cases to five basic checks: source precedence, model overrides, invalid runtime input, example defaults and checkpoint compatibility. Removed duplicated schema/compatibility matrices; pre-existing tests and implementation are unchanged. Validation: 499 passed, four skipped; Ruff and whitespace checks passed.
 
@@ -192,3 +190,7 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-08: Shortened the selection outline to state the effect of processing on dataset inclusion without repeating exclusion reasons.
 
 - 2026-12-08: Updated the notebook's image reference to the renamed processing diagram showing record exclusion paths.
+
+- 2026-12-13: Copied the dataset explorer to data_report/data_report_nb.py and made relative dataset paths resolve from the repository root via mo.notebook_dir(). Verified from data_report/: marimo check --strict passed, an absolute scratch dataset was listed and the default saos_datasets resolved to the repository root. Existing exploration tests: 23 passed, two skipped. README now documents launching it from the repository root (uv run --no-sync marimo run data_report/data_report_nb.py); a headless root launch returned HTTP 200. Remaining: build report content on top of the explorer; no tests cover the copy.
+
+- 2026-12-13: Copied the theory of data_report.ipynb into data_report_nb.py before dataset selection: study design, research question, analysis plan and data source/processing, embedding both asset diagrams with mo.image. The analysis outline (sections 4–8) follows the explorer, and the selection heading is now Polish. Verified marimo check --strict, a full run from the repository root rendering all sections and images, and exploration tests (23 passed, two skipped). Remaining: dataset-based analysis for sections 4–8.
