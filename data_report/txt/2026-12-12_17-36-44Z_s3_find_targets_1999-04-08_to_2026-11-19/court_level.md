@@ -1,0 +1,3 @@
+Najwięcej wyroków w zbiorze wydały sądy okręgowe (17 219, czyli 40,2%), następnie sądy apelacyjne (14 189, 33,1%) i sądy rejonowe (11 408, 26,6%). Sądy rejonowe rozpoznają w praktyce najwięcej spraw, więc ten rozkład nie odzwierciedla struktury wszystkich spraw o zadośćuczynienie. Wynika raczej z tego, które wyroki trafiają do publikacji w SAOS: orzeczenia sądów wyższego szczebla są publikowane częściej.
+
+Wysoki udział sądów apelacyjnych oznacza, że co trzeci wyrok zapadł w drugiej instancji. W części z nich sąd oddala apelację bez nowego zasądzenia, co później ogranicza liczbę wyroków z ustaloną kwotą.

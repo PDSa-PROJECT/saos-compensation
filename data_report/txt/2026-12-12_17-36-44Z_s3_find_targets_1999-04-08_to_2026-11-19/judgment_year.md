@@ -1,0 +1,3 @@
+Wyroki skupiają się w latach 2013–2018, z których pochodzi 29 928 orzeczeń (69,9%), z maksimum w 2016 roku (5 892). Przed 2012 rokiem jest ich niewiele (346, 0,8%), a od 2019 roku liczba systematycznie spada: z 2 692 w 2019 roku do 852 w 2025 roku.
+
+Kształt rozkładu odzwierciedla przede wszystkim praktykę publikacji orzeczeń w SAOS. Przewaga starszych wyroków ma znaczenie dla wniosków: kwoty zadośćuczynień zmieniają się w czasie, m.in. z powodu inflacji i zmian w orzecznictwie, więc model uczony głównie na wyrokach z lat 2013–2018 może słabiej odzwierciedlać aktualne kwoty. Rozkład wskazuje więc, że dobrym pomysłem jest uwzględnienie aproksymacji kwoty zasądzanej w latach słabiej reprezentowanych w zbiorze oraz w latach następnych.

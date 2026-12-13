@@ -143,11 +143,11 @@ def _(mo):
     # Relative dataset paths resolve against the repository root, so the notebook runs from any working directory.
     project_root = mo.notebook_dir().parent
     initial_directory = str(mo.cli_args().get("directory") or "saos_datasets")
-    directory_form = mo.ui.text(value=initial_directory, label="Dataset directory or S3 prefix", full_width=True).form(
-        submit_button_label="Browse / refresh"
+    directory_form = mo.ui.text(value=initial_directory, label="Katalog ze zbiorami lub prefiks S3", full_width=True).form(
+        submit_button_label="Przeglądaj / odśwież"
     )
     mo.vstack([
-        mo.md("## Wybór zbioru danych\nWskaż lokalny katalog lub `s3://bucket/prefix`, kliknij **Browse / refresh** i wybierz zbiór."),
+        mo.md("## Wybór zbioru danych\nWskaż lokalny katalog lub `s3://bucket/prefix`, kliknij **Przeglądaj / odśwież** i wybierz zbiór."),
         directory_form,
     ])
     return directory_form, initial_directory, project_root
@@ -275,16 +275,16 @@ def _(dataset_footer, datetime, json, timezone):
             created = datetime.fromisoformat(provenance["created_at"]) if provenance.get("created_at") else modified
             stage = provenance.get("stage", stage)
             storage = provenance.get("storage_type", storage)
-            time_note = "" if provenance.get("created_at") else " (file time)"
+            time_note = "" if provenance.get("created_at") else " (czas pliku)"
             parameters = provenance.get("judgment_date_range") or provenance.get("parameters", {})
             bounds = ""
             if parameters.get("start_date") and parameters.get("end_date"):
-                bounds = f" | judgments {parameters['start_date']} to {parameters['end_date']}"
+                bounds = f" | wyroki od {parameters['start_date']} do {parameters['end_date']}"
             label = (f"{created.astimezone(timezone.utc):%Y-%m-%d %H:%M:%S} UTC{time_note}"
-                     f" | {storage} | {stage} | {footer.num_rows:,} rows{bounds}")
+                     f" | {storage} | {stage} | {footer.num_rows:,} wierszy{bounds}".replace(",", "\u00a0"))
             return created.timestamp(), label
         except Exception as error:
-            return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | {storage} | {stage} | unreadable: {error}"
+            return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | {storage} | {stage} | nie można odczytać: {error}"
 
     return (describe_dataset,)
 
@@ -304,7 +304,7 @@ def _(dataset_locations, describe_dataset, directory_form, initial_directory, mo
     """
     dataset_files = {}
     mo.stop(directory_form.value is None and initial_directory.startswith("s3://"),
-            mo.md("Click **Browse / refresh** to list the S3 prefix."))
+            mo.md("Kliknij **Przeglądaj / odśwież**, aby wyświetlić zbiory pod prefiksem S3."))
     try:
         _location = (directory_form.value if directory_form.value is not None else initial_directory).strip()
         if not _location.strip():
@@ -336,27 +336,31 @@ def _(dataset_files, mo):
         Apply form for the overview.
     """
     overview = mo.ui.dictionary({
-        "path": mo.ui.dropdown(dataset_files, label="Dataset — newest first", full_width=True),
+        "path": mo.ui.dropdown(dataset_files, label="Zbiór danych (od najnowszego)", full_width=True),
         "selection": mo.ui.dropdown(
-            ["Any", "selected", "filtered", "rejected"], value="Any", label="Selection"
+            {"Dowolny": "Any", "wybrany": "selected", "odfiltrowany": "filtered", "odrzucony": "rejected"},
+            value="Dowolny", label="Status selekcji"
         ),
         "eligibility": mo.ui.dropdown(
-            ["Any", "Eligible", "Ineligible", "Not evaluated"], value="Any", label="Eligibility"
+            {"Dowolna": "Any", "Dopuszczony": "Eligible", "Niedopuszczony": "Ineligible", "Nieoceniony": "Not evaluated"},
+            value="Dowolna", label="Dopuszczenie do zbioru analitycznego"
         ),
         "amount": mo.ui.dropdown(
-            ["Any", "Found", "Not found", "Zero", "Positive"], value="Any", label="Target amount (PLN)"
+            {"Dowolna": "Any", "Ustalona": "Found", "Nieustalona": "Not found", "Zero": "Zero", "Dodatnia": "Positive"},
+            value="Dowolna", label="Kwota (zł)"
         ),
         "target_match": mo.ui.dropdown(
-            ["Any", "Found", "Not found"], value="Any", label="Target fragment (target_json)"
+            {"Dowolny": "Any", "Znaleziony": "Found", "Nieznaleziony": "Not found"},
+            value="Dowolny", label="Fragment z kwotą (target_json)"
         ),
-        "reason": mo.ui.text(label="Rejection reason contains (case-sensitive)"),
-        "page": mo.ui.number(start=1, step=1, value=1, label="Page (filtered rows)"),
-        "page_size": mo.ui.number(start=1, step=1, value=50, label="Rows per page"),
-    }).form(submit_button_label="Apply")
+        "reason": mo.ui.text(label="Powód odrzucenia zawiera (wielkość liter ma znaczenie)"),
+        "page": mo.ui.number(start=1, step=1, value=1, label="Strona (przefiltrowane wiersze)"),
+        "page_size": mo.ui.number(start=1, step=1, value=50, label="Wierszy na stronę"),
+    }).form(submit_button_label="Zastosuj")
     mo.vstack([
         mo.md("""
-        Select a saved Parquet dataset, set filters, and click
-        **Apply**. This notebook only reads saved data; it cannot run a pipeline.
+        Wybierz zapisany zbiór Parquet, ustaw filtry i kliknij **Zastosuj**.
+        Notatnik tylko odczytuje zapisane dane i nie uruchamia przetwarzania.
         """),
         overview,
     ])
@@ -390,39 +394,498 @@ def _(dataset_footer, json, mo, overview):
             _branch = "Detached HEAD"
         _details = []
         if _implementation.get("docker_image_tag"):
-            _details.append({"Field": "Docker image", "Value": _implementation["docker_image_tag"]})
-        _details.extend({"Field": _name, "Value": str(_value) if _value is not None else ""}
+            _details.append({"Pole": "Obraz Docker", "Wartość": _implementation["docker_image_tag"]})
+        _details.extend({"Pole": _name, "Wartość": str(_value) if _value is not None else ""}
                         for _name, _value in [
-                            ("Git commit SHA", _implementation.get("git_commit_sha", "")),
-                            ("Branch", _branch),
-                             ("Dataset file", _path.rsplit("/", 1)[-1]),
-                            ("Created at", dataset_metadata.get("created_at", "")),
-                            ("Pipeline stage", dataset_metadata.get("stage", "")),
-                            ("Storage", dataset_metadata.get("storage_type", "")),
-                            ("Earliest judgment date", _dates.get("start_date", "")),
-                            ("Latest judgment date", _dates.get("end_date", "")),
-                            ("Rows (whole dataset)", _footer.num_rows),
-                            ("Columns", len(_footer.schema.names)),
-                            ("Metadata version", dataset_metadata.get("metadata_version", "")),
-                            ("Extractor version", _settings.get("version", "")),
-                            ("Embedding model", _settings.get("embedding", {}).get("model", "")),
-                            ("Basal model", _settings.get("system_one", {}).get("model", "")),
+                            ("Commit Git (SHA)", _implementation.get("git_commit_sha", "")),
+                            ("Gałąź", _branch),
+                             ("Plik zbioru", _path.rsplit("/", 1)[-1]),
+                            ("Utworzono", dataset_metadata.get("created_at", "")),
+                            ("Etap przetwarzania", dataset_metadata.get("stage", "")),
+                            ("Magazyn", dataset_metadata.get("storage_type", "")),
+                            ("Najwcześniejsza data wyroku", _dates.get("start_date", "")),
+                            ("Najpóźniejsza data wyroku", _dates.get("end_date", "")),
+                            ("Wiersze (cały zbiór)", _footer.num_rows),
+                            ("Kolumny", len(_footer.schema.names)),
+                            ("Wersja metadanych", dataset_metadata.get("metadata_version", "")),
+                            ("Wersja ekstraktora", _settings.get("version", "")),
+                            ("Model embeddingów", _settings.get("embedding", {}).get("model", "")),
+                            ("Model Basal", _settings.get("system_one", {}).get("model", "")),
                         ])
     except Exception as _error:
         mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
     mo.vstack([
-        mo.md("## Dataset metadata\nRecorded when this dataset was produced. Blank fields were not saved; "
-              "they are not inferred from the current checkout."),
+        mo.md("## Metadane zbioru\nZapisane podczas tworzenia zbioru. Puste pola nie zostały zapisane; "
+              "nie są uzupełniane na podstawie bieżącej wersji kodu."),
         mo.ui.table(_details, selection=None, pagination=False, show_data_types=False,
-                    wrapped_columns=["Value"]),
+                    wrapped_columns=["Wartość"]),
         mo.accordion({
-            "Run parameters": mo.json(dataset_metadata.get("parameters") or {}),
-            "Upstream artifact versions": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
-            "Extraction configuration": mo.json(_settings),
-            "All saved metadata": mo.json(dataset_metadata),
+            "Parametry uruchomienia": mo.json(dataset_metadata.get("parameters") or {}),
+            "Wersje zbiorów wejściowych": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
+            "Konfiguracja ekstrakcji": mo.json(_settings),
+            "Wszystkie zapisane metadane": mo.json(dataset_metadata),
         }),
     ])
     return (dataset_metadata,)
+
+
+@app.cell
+def _(mo, pl, scan_dataset):
+    """Define a cached narrow read of the columns used by the report charts.
+
+    args:
+        mo: marimo cache decorator.
+        pl: Polars query API.
+        scan_dataset: Lazy scan for the selected path or S3 URI.
+    returns:
+        Report row loader cached per dataset location.
+    """
+    @mo.cache
+    def load_report_rows(location):
+        """Read only small target fields and court metadata, without judgment texts.
+
+        args:
+            location: Exact file path or S3 URI of a current-schema dataset.
+        returns:
+            One report row per judgment.
+        """
+        record = pl.col("selected_record_json")
+        target = pl.col("target_json")
+        court_name = record.str.json_path_match("$.division.court.name")
+        return scan_dataset(location).select(
+            pl.col("saos_id"),
+            pl.col("judgment_date").str.slice(0, 4).cast(pl.Int32, strict=False).alias("year"),
+            pl.col("target_total_pln").cast(pl.Float64).alias("target"),
+            target.str.json_path_match("$.status").alias("target_status"),
+            (target.str.json_path_match("$.target_matches.judgment").is_not_null()
+             | target.str.json_path_match("$.target_matches.judgment-denial").is_not_null()).fill_null(False)
+            .alias("target_matched"),
+            target.str.json_path_match("$.target_matches.judgment.operative").eq("true").alias("operative"),
+            target.str.json_path_match("$.target_matches.judgment.sentence.text").alias("target_sentence"),
+            court_name.alias("court_name"),
+            # Court names end with the locative city, e.g. "Sąd Okręgowy w Warszawie" or "we Wrocławiu".
+            pl.coalesce(court_name.str.extract(r".* (we? .+)$"), court_name).alias("court_city"),
+            record.str.json_path_match("$.division.court.type").alias("court_type"),
+        ).collect(engine="streaming")
+
+    return (load_report_rows,)
+
+
+@app.cell
+def _(escape, mo):
+    """Render single-series bar and column charts as inline SVG without a plotting dependency.
+
+    args:
+        escape: Escape labels for literal HTML display.
+        mo: Notebook HTML renderer.
+    returns:
+        Horizontal bar chart, vertical column chart and Polish number formatter.
+    """
+    series_color = "#338ced"
+
+    def format_count(value):
+        """Format an integer with Polish thousands spacing.
+
+        args:
+            value: Integer count.
+        returns:
+            Formatted text such as 42 816.
+        """
+        return f"{value:,}".replace(",", " ")
+
+    def bar_chart(title, labels, values, total=None):
+        """Compare categories with horizontal bars, a value label and a hover tooltip per bar.
+
+        args:
+            title: Chart heading.
+            labels: Category names in display order.
+            values: Judgment counts matching labels.
+            total: Denominator for tooltip shares when only some categories are shown.
+        returns:
+            Accessible SVG chart.
+        """
+        total, peak = total or sum(values) or 1, max(values, default=0) or 1
+        row, label_width, bar_space = 28, 250, 420
+        bars = []
+        for index, (label, value) in enumerate(zip(labels, values)):
+            top = index * row
+            width = max(2, bar_space * value / peak)
+            tip = f"{label}: {format_count(value)} wyroków ({100 * value / total:.1f}%)".replace(".", ",")
+            bars.append(
+                f'<g><title>{escape(tip)}</title>'
+                f'<rect x="0" y="{top}" width="{label_width + bar_space + 90}" height="{row}" fill="transparent"/>'
+                f'<text x="{label_width - 8}" y="{top + 19}" text-anchor="end" fill="currentColor" font-size="14">{escape(label)}</text>'
+                f'<rect x="{label_width}" y="{top + 5}" width="{width:.1f}" height="{row - 10}" rx="4" fill="{series_color}"/>'
+                f'<text x="{label_width + width + 6:.1f}" y="{top + 19}" fill="currentColor" opacity="0.7" font-size="13">'
+                f'{format_count(value)}</text></g>'
+            )
+        width, height = label_width + bar_space + 90, row * len(values)
+        return mo.Html(
+            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
+            f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
+            f'style="display:block;width:100%;max-width:{width}px">{"".join(bars)}</svg></figure>'
+        )
+
+    def column_chart(title, labels, values):
+        """Show counts over ordered periods with vertical columns and a hover tooltip per column.
+
+        args:
+            title: Chart heading.
+            labels: Period labels in chronological order.
+            values: Judgment counts matching labels.
+        returns:
+            Accessible SVG chart.
+        """
+        peak = max(values, default=0) or 1
+        column, plot_height, left, top = 24, 200, 56, 12
+        width, height = left + column * len(values) + 8, top + plot_height + 28
+        parts = [
+            f'<line x1="{left}" x2="{width}" y1="{top + plot_height}" y2="{top + plot_height}" stroke="currentColor" opacity="0.3"/>',
+            f'<line x1="{left}" x2="{width}" y1="{top}" y2="{top}" stroke="currentColor" opacity="0.12"/>',
+            f'<text x="{left - 6}" y="{top + 5}" text-anchor="end" fill="currentColor" opacity="0.7" font-size="12">{format_count(peak)}</text>',
+            f'<text x="{left - 6}" y="{top + plot_height + 4}" text-anchor="end" fill="currentColor" opacity="0.7" font-size="12">0</text>',
+        ]
+        for index, (label, value) in enumerate(zip(labels, values)):
+            x = left + index * column
+            bar_height = plot_height * value / peak
+            parts.append(
+                f'<g><title>{escape(f"{label}: {format_count(value)} wyroków")}</title>'
+                f'<rect x="{x}" y="{top}" width="{column}" height="{plot_height}" fill="transparent"/>'
+                f'<rect x="{x + 2}" y="{top + plot_height - bar_height:.1f}" width="{column - 4}" height="{bar_height:.1f}" '
+                f'rx="3" fill="{series_color}"/></g>'
+            )
+            # Label every fifth period, plus the ends when they do not crowd a neighbouring label.
+            if str(label).endswith(("0", "5")) or (
+                index in (0, len(values) - 1)
+                and not any(str(near).endswith(("0", "5")) for near in labels[max(0, index - 2):index + 3])
+            ):
+                parts.append(f'<text x="{x + column / 2}" y="{top + plot_height + 20}" text-anchor="middle" '
+                             f'fill="currentColor" opacity="0.7" font-size="12">{escape(str(label))}</text>')
+        return mo.Html(
+            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
+            f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
+            f'style="display:block;width:100%;max-width:{width}px">{"".join(parts)}</svg></figure>'
+        )
+
+    return bar_chart, column_chart, format_count
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    """Open the selection and population chapter that contains the dataset charts.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        None.
+    """
+    mo.md(r"""
+### 4. Selekcja i populacja
+
+- W wyniku przetwarzania część wyroków nie trafia do zbioru analitycznego.
+- Zakres zbioru i populacja, której mogą dotyczyć wnioski.
+- Pokrycie względem dostępnych statystyk, jeśli porównanie jest możliwe.
+""")
+    return
+
+
+@app.cell
+def _(mo, overview):
+    """Read report descriptions written for the applied dataset version from data_report/txt/.
+
+    args:
+        mo: marimo Markdown renderer and notebook directory.
+        overview: Submitted dataset selection.
+    returns:
+        Description loader for one report topic and the description directory.
+    """
+    text_directory = mo.notebook_dir() / "txt"
+
+    def report_text(topic, prompt):
+        """Show the saved description of a topic, or a prompt naming the file to write.
+
+        args:
+            topic: File name without extension, e.g. court_level.
+            prompt: What the description should cover when it is not written yet.
+        returns:
+            Rendered Markdown.
+        """
+        # Descriptions refer to the numbers of one dataset version, so they are stored per dataset file.
+        dataset = overview.value["path"].rstrip("/").rsplit("/", 1)[-1].removesuffix(".parquet")
+        path = text_directory / dataset / f"{topic}.md"
+        if path.is_file():
+            return mo.md(path.read_text(encoding="utf-8"))
+        return mo.md(f"> ✏️ **Do opisania** w pliku `txt/{dataset}/{topic}.md`: {prompt}")
+
+    return report_text, text_directory
+
+
+@app.cell
+def _(SCHEMA, dataset_footer, load_report_rows, mo, overview):
+    """Load the narrow report columns of the submitted dataset.
+
+    args:
+        SCHEMA: Current judgment schema required by the report queries.
+        dataset_footer: Local or S3 Parquet metadata reader.
+        load_report_rows: Cached narrow report reader.
+        mo: marimo UI and display functions.
+        overview: Submitted dataset selection.
+    returns:
+        Report rows and whether the dataset already contains target search results.
+    """
+    mo.stop(overview.value is None or not overview.value["path"],
+            mo.md("*Wybierz zbiór i kliknij **Zastosuj**, aby zobaczyć analizę.*"))
+    _path = overview.value["path"]
+    if not dataset_footer(_path).schema.to_arrow_schema().equals(SCHEMA, check_metadata=False):
+        mo.stop(True, mo.callout(mo.md("Analiza wymaga zbioru w bieżącym schemacie Parquet."), kind="warn"))
+    with mo.status.spinner(title="Wczytywanie metadanych wyroków…"):
+        report_rows = load_report_rows(_path)
+    # collect_cases outputs have no target search results; every target field is empty there.
+    has_targets = report_rows["target_status"].is_not_null().any()
+    return has_targets, report_rows
+
+
+@app.cell
+def _(bar_chart, mo, pl, report_rows, report_text):
+    """Show the distribution of judgments across court levels with its description.
+
+    args:
+        bar_chart: Horizontal category chart.
+        mo: marimo UI and display functions.
+        pl: Polars query API.
+        report_rows: Report rows of the selected dataset.
+        report_text: Description loader for the applied dataset.
+    returns:
+        None.
+    """
+    _levels = {"DISTRICT": "Sąd rejonowy", "REGIONAL": "Sąd okręgowy", "APPEAL": "Sąd apelacyjny"}
+    _counts = (report_rows.group_by("court_type").len("wyroki")
+               .with_columns(pl.col("court_type").replace_strict(_levels, default=pl.col("court_type")).alias("szczebel"))
+               .sort("wyroki", descending=True).select("szczebel", "wyroki"))
+    mo.vstack([
+        mo.md("#### Szczebel sądu\nNajedź na słupek, aby zobaczyć liczbę i udział wyroków. "
+              "Szczebel sądu nie jest tożsamy z instancją: sąd okręgowy orzeka w I lub II instancji."),
+        bar_chart("Szczebel sądu", _counts["szczebel"].to_list(), _counts["wyroki"].to_list()),
+        mo.accordion({"Tabela": mo.ui.table(_counts, selection=None)}),
+        report_text("court_level", "udział sądów rejonowych, okręgowych i apelacyjnych oraz co z niego wynika dla populacji wyroków."),
+    ])
+    return
+
+
+@app.cell
+def _(column_chart, mo, pl, report_rows, report_text):
+    """Show the distribution of judgments over judgment years with its description.
+
+    args:
+        column_chart: Chronological column chart.
+        mo: marimo UI and display functions.
+        pl: Polars query API.
+        report_rows: Report rows of the selected dataset.
+        report_text: Description loader for the applied dataset.
+    returns:
+        None.
+    """
+    _years = report_rows.group_by("year").len("wyroki").sort("year")
+    _years = (pl.DataFrame({"year": range(_years["year"].min(), _years["year"].max() + 1)}, schema={"year": pl.Int32})
+              .join(_years, on="year", how="left").fill_null(0))
+    mo.vstack([
+        mo.md("#### Rok wydania wyroku"),
+        column_chart("Rok wydania wyroku", _years["year"].to_list(), _years["wyroki"].to_list()),
+        mo.accordion({"Tabela": mo.ui.table(_years.rename({"year": "rok"}), selection=None)}),
+        report_text("judgment_year", "w jakich latach skupiają się wyroki i czy rozkład w czasie może wpływać na wnioski."),
+    ])
+    return
+
+
+@app.cell
+def _(bar_chart, format_count, mo, report_rows, report_text):
+    """Show the cities of the courts that issued the judgments with their description.
+
+    args:
+        bar_chart: Horizontal category chart.
+        format_count: Polish integer formatter.
+        mo: marimo UI and display functions.
+        report_rows: Report rows of the selected dataset.
+        report_text: Description loader for the applied dataset.
+    returns:
+        None.
+    """
+    _top = 15
+    _cities = report_rows.group_by("court_city").len("wyroki").sort("wyroki", "court_city", descending=[True, False])
+    # The remainder is reported as text so that one aggregate bar does not compress the city scale.
+    _other = (f"Pozostałe {_cities.height - _top} miejscowości: "
+              f"{format_count(int(_cities['wyroki'].slice(_top).sum()))} wyroków (pełna lista w tabeli)."
+              if _cities.height > _top else "")
+    mo.vstack([
+        mo.md("#### Miejscowość sądu\nMiejscowość pochodzi z nazwy sądu, dlatego jest w miejscowniku."),
+        bar_chart(f"Miejscowość sądu (top {_top})", _cities["court_city"].head(_top).to_list(),
+                  _cities["wyroki"].head(_top).to_list(), total=report_rows.height),
+        mo.md(_other),
+        mo.accordion({"Tabela": mo.ui.table(_cities.rename({"court_city": "miejscowość (z nazwy sądu)"}),
+                                            selection=None)}),
+        report_text("court_city", "czy wyroki pochodzą równomiernie z całego kraju, czy dominują wybrane ośrodki."),
+    ])
+    return
+
+
+@app.cell
+def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_text):
+    """Show how many judgments keep a target amount and why the others lost it.
+
+    args:
+        format_count: Polish integer formatter.
+        has_targets: Whether the dataset contains target search results.
+        mo: marimo UI and display functions.
+        percentage_chart: Presence/absence donut chart.
+        pl: Polars query API.
+        report_rows: Report rows of the selected dataset.
+        report_text: Description loader for the applied dataset.
+    returns:
+        None.
+    """
+    _total = report_rows.height
+    if not has_targets:
+        _output = mo.callout(mo.md(
+            f"Wybrany zbiór ma **{format_count(_total)}** wyroków, ale pochodzi z etapu **collect_cases**: "
+            "kwot jeszcze nie wyszukano. Aby zobaczyć ten wykres i ocenę jakości kwoty, wybierz zbiór **find_targets**."
+        ), kind="info")
+    else:
+        _with_target = report_rows["target"].is_not_null().sum()
+        # Pipeline status values stay English in the data; only their display is translated.
+        _reasons = {
+            "no matching judgment sentence": "brak zdania z zasądzeniem",
+            "appeal contains no new principal award": "apelacja bez nowego zasądzenia",
+            "per-person award has an unresolved beneficiary group": "kwota na osobę bez ustalonej grupy uprawnionych",
+            "Target amount does not fit the two-decimal Parquet column exactly": "kwota nie mieści się w formacie z dwoma miejscami po przecinku",
+        }
+        _statuses = (report_rows.filter(pl.col("target").is_null()).group_by("target_status").len("wyroki")
+                     .sort("wyroki", descending=True)
+                     .select(pl.col("target_status").replace(_reasons).alias("powód braku kwoty"), "wyroki"))
+        _output = mo.vstack([
+            mo.md(f"#### Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
+                  f"(także 0 zł przy oddaleniu powództwa) ustalono dla **{format_count(_with_target)}** z nich."),
+            mo.md("##### Pokrycie kwot\nDwa pierwsze wykresy liczone są ze wszystkich wyroków zbioru, "
+                  "trzeci z wyroków z ustaloną kwotą."),
+            mo.hstack([
+                percentage_chart("Znaleziony fragment z kwotą", int(report_rows["target_matched"].sum()), _total),
+                percentage_chart("Ustalona kwota łączna", _with_target, _total),
+                percentage_chart("Kwota dodatnia wśród ustalonych", int((report_rows["target"] > 0).sum()),
+                                 _with_target, present_label="Powyżej 0 zł", absent_label="0 zł"),
+            ], widths="equal", wrap=False),
+            mo.md("Fragment z kwotą to zapisane dopasowanie zasądzenia lub pełnego oddalenia powództwa. "
+                  "Ustalona kwota oznacza, że `target_total_pln` jest wypełnione, także wartością **0 zł**. "
+                  "Trzeci wykres dzieli ustalone kwoty na dodatnie i równe 0 zł (oddalone powództwo)."),
+            mo.md("**Dlaczego kwoty nie ustalono**"),
+            mo.ui.table(_statuses, selection=None),
+            report_text("target_retention", "jaka część wyroków zachowuje kwotę po jej wyszukaniu i jakie są główne przyczyny ubytku."),
+        ])
+    _output
+    return
+
+
+@app.cell
+def _(escape, has_targets, mo, pl, report_text):
+    """Summarise the saved target-quality review from the report assets once a dataset is applied.
+
+    args:
+        escape: Escape chart labels for literal HTML display.
+        has_targets: Whether the applied dataset contains target search results; absent until a dataset is applied.
+        mo: marimo UI, display functions and notebook directory.
+        pl: Polars query API.
+        report_text: Description loader for the applied dataset.
+    returns:
+        None.
+    """
+    mo.stop(not has_targets, mo.vstack([
+        mo.md("#### Jakość ustalonej kwoty"),
+        mo.callout(mo.md("Ocena jakości dotyczy zbioru **find_targets**; wybrany zbiór nie ma jeszcze wyszukanych kwot."),
+                   kind="info"),
+    ]))
+    # The review was prepared once for the 2026-12-12 find_targets dataset and is only read here.
+    _review = pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
+    _sampled = _review.filter(pl.col("sample") == "random")
+    _random = _sampled.filter(pl.col("verdict") != "uncertain")
+
+    def wilson_interval(correct, total):
+        """Compute a share and its 95% Wilson interval, which stays within 0–1 for small samples.
+
+        args:
+            correct: Number of correct amounts.
+            total: Number of decided amounts.
+        returns:
+            Share, lower bound and upper bound as fractions.
+        """
+        z, share = 1.96, correct / total
+        centre = (share + z * z / (2 * total)) / (1 + z * z / total)
+        margin = z * ((share * (1 - share) + z * z / (4 * total)) / total) ** 0.5 / (1 + z * z / total)
+        return share, centre - margin, centre + margin
+
+    def accuracy_chart(groups):
+        """Draw the share of correct amounts per group as bars with 95% interval whiskers.
+
+        args:
+            groups: (label, correct, total) tuples in display order.
+        returns:
+            Accessible SVG chart with a hover tooltip per bar.
+        """
+        row, label_width, plot_width, top = 40, 150, 440, 8
+        x = lambda share: label_width + plot_width * share
+        height = top + row * len(groups) + 26
+        parts = []
+        for tick in (0, 0.25, 0.5, 0.75, 1):
+            parts.append(
+                f'<line x1="{x(tick)}" x2="{x(tick)}" y1="{top}" y2="{height - 22}" stroke="currentColor" '
+                f'opacity="{0.3 if tick in (0, 1) else 0.12}"/>'
+                f'<text x="{x(tick)}" y="{height - 6}" text-anchor="middle" fill="currentColor" opacity="0.7" '
+                f'font-size="12">{100 * tick:.0f}%</text>'
+            )
+        for index, (label, correct, total) in enumerate(groups):
+            share, low, high = wilson_interval(correct, total)
+            middle = top + index * row + row / 2
+            tip = f"{label}: {correct}/{total} poprawnych, {100 * share:.0f}% (95% CI: {100 * low:.0f}–{100 * high:.0f}%)"
+            parts.append(
+                f'<g><title>{escape(tip)}</title>'
+                f'<rect x="0" y="{middle - row / 2}" width="{label_width + plot_width + 120}" height="{row}" fill="transparent"/>'
+                f'<text x="{label_width - 10}" y="{middle + 5}" text-anchor="end" fill="currentColor" font-size="14">{escape(label)}</text>'
+                f'<rect x="{label_width}" y="{middle - 10}" width="{max(2, plot_width * share):.1f}" height="20" rx="4" fill="#338ced"/>'
+                f'<line x1="{x(low):.1f}" x2="{x(high):.1f}" y1="{middle}" y2="{middle}" stroke="currentColor" stroke-width="2"/>'
+                f'<line x1="{x(low):.1f}" x2="{x(low):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
+                f'<line x1="{x(high):.1f}" x2="{x(high):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
+                f'<text x="{x(high) + 8:.1f}" y="{middle + 5}" fill="currentColor" font-size="13">'
+                f'{100 * share:.0f}% ({correct}/{total})</text></g>'
+            )
+        width = label_width + plot_width + 120
+        title = "Odsetek poprawnych kwot w losowej próbie (wąsy: 95% przedział ufności)"
+        return mo.Html(
+            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
+            f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
+            f'style="display:block;width:100%;max-width:{width}px">{"".join(parts)}</svg></figure>'
+        )
+
+    _parts = (_random.group_by("part").agg(
+        pl.len().alias("ocenione"), (pl.col("verdict") == "correct").sum().alias("poprawne"))
+        .sort("part"))
+    _verdicts = {"correct": "poprawna", "wrong": "błędna", "uncertain": "niepewna"}
+    _table = _sampled.select(
+        pl.col("verdict").replace(_verdicts).alias("ocena"),
+        pl.col("saos_id").alias("SAOS ID"),
+        pl.col("part").alias("część wyroku"),
+        pl.col("excerpt").alias("fragment wskazujący kwotę"),
+        pl.col("extracted_total_pln").alias("odczytana kwota (zł)"),
+        pl.col("expected_total_pln").alias("prawidłowa kwota (zł)"),
+        pl.col("comment").alias("uwagi"),
+    )
+    _correct = int((_random["verdict"] == "correct").sum())
+    mo.vstack([
+        mo.md("#### Jakość ustalonej kwoty"),
+        report_text("target_quality_intro", "skąd pochodzi ocena (plik `assets/target_quality_review.csv`), "
+                    "jak ją przeprowadzono i jaki jest ogólny wynik."),
+        accuracy_chart([*[(part, correct, total) for part, total, correct in _parts.iter_rows()],
+                        ("razem", _correct, _random.height)]),
+        mo.ui.table(_table, selection=None, page_size=20,
+                    wrapped_columns=["fragment wskazujący kwotę", "uwagi"]),
+    ])
+    return
 
 
 @app.cell
@@ -478,7 +941,7 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
             dataset: Validated lazy scan.
             filters: Values from the submitted overview form.
         returns:
-            Lazy counts, breakdown, reasons, preview page and all matching IDs.
+            Lazy counts, preview page and all matching IDs.
         """
         rows = dataset
         eligible = pl.col("eligible")
@@ -512,15 +975,6 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
             target_match.sum().alias("matched_targets"),
             amount.is_not_null().sum().alias("amounts_present"),
         )
-        outcomes = (
-            rows.group_by("selection_status", "eligible").len(name="judgments")
-            .sort(["selection_status", "eligible"]).limit(20)
-        )
-        reasons = (
-            rows.filter(pl.col("rejection_reason").is_not_null())
-            .group_by("rejection_reason").len(name="judgments")
-            .sort(["judgments", "rejection_reason"], descending=[True, False]).limit(10)
-        )
         # Preserve exact decimals and 64-bit IDs when displaying the sample in the browser.
         page = int(filters.get("page", 1))
         page_size = int(filters.get("page_size", 50))
@@ -533,7 +987,7 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
               .otherwise(pl.col(name).fill_null("")).alias(name)
                for name in ("selected_record_json", "judgment_text", "ruling_text", "reasoning_text", "target_json", "features_json")],
         )
-        return counts, outcomes, reasons, sample, rows.select(pl.col("saos_id").cast(pl.String))
+        return counts, sample, rows.select(pl.col("saos_id").cast(pl.String))
 
     return open_dataset, overview_queries
 
@@ -548,21 +1002,26 @@ def _(escape, mo):
     returns:
         Two-part percentage chart renderer.
     """
-    def percentage_chart(title, present, total):
+    def percentage_chart(title, present, total, present_label="Jest", absent_label="Brak"):
         """Show presence and absence against an explicit filtered-row denominator.
 
         args:
             title: Human-readable metric name.
             present: Number of rows satisfying the metric.
             total: Number of filtered dataset rows, independent of paging.
+            present_label: Caption for the blue part.
+            absent_label: Caption for the grey part.
         returns:
             Accessible donut chart with percentages and counts, or an empty-state label.
         """
         percentage = 100 * present / total if total else 0
-        label = f"{percentage:.1f}%" if total else "—"
-        summary = (f"Present: {present:,} / {total:,} ({percentage:.1f}%). "
-                   f"Absent: {total - present:,} ({100 - percentage:.1f}%)."
-                   if total else "No matching rows — percentage unavailable.")
+        label = f"{percentage:.1f}%".replace(".", ",") if total else "—"
+        present_share = f"{percentage:.1f}".replace(".", ",")
+        absent_share = f"{100 - percentage:.1f}".replace(".", ",")
+        lines = ([f"{present_label}: {present:,} / {total:,}".replace(",", "\u00a0") + f" ({present_share}%)",
+                  f"{absent_label}: {total - present:,}".replace(",", "\u00a0") + f" ({absent_share}%)"]
+                 if total else ["Brak pasujących wierszy — odsetek niedostępny."])
+        summary = ". ".join(lines) + "."
         return mo.Html(
             '<section class="target-coverage-chart" style="width:100%;min-width:0;text-align:center;">'
             f'<h3 style="font-size:18px">{escape(title)}</h3>'
@@ -573,14 +1032,48 @@ def _(escape, mo):
             f'pathLength="100" stroke-dasharray="{percentage} {100 - percentage}" '
             'transform="rotate(-90 120 72)"/>'
             f'<text x="120" y="80" text-anchor="middle" fill="currentColor" font-size="24">{label}</text>'
-            f'</svg><p style="font-size:16px;overflow-wrap:anywhere">{escape(summary)}</p></section>'
+            f'</svg><p style="font-size:16px;overflow-wrap:anywhere">{"<br>".join(escape(line) for line in lines)}</p></section>'
         )
 
     return (percentage_chart,)
 
 
 @app.cell
-def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
+def _(mo):
+    """Outline the analysis sections to be completed with the selected dataset.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        Rendered report section.
+    """
+    mo.md(r"""
+### 5. Przetwarzanie
+
+- Liczba rekordów i przyczyny ubytku na kolejnych etapach.
+- Decyzje dotyczące czyszczenia i porządkowania danych.
+
+### 6. Eksploracja i jakość
+
+- Przykładowe zestawienia kwot, braków lub grup wyroków.
+- Najważniejsze ustalenia dotyczące jakości danych.
+
+### 7. Pomiar
+
+- Definicje zmiennych i sposób ich odczytu.
+- Dostępność potrzebnych części wyroku.
+- Możliwe błędy odczytu i sposoby ich sprawdzenia.
+
+### 8. Ograniczenia i zakres wniosków
+
+- Wpływ selekcji, braków i błędów odczytu na wyniki.
+- Zakres wniosków i przykłady nieodpowiednich zastosowań.
+""")
+    return
+
+
+@app.cell
+def _(mo, open_dataset, overview, overview_queries, pl):
     """Run the overview only on submitted filter values.
 
     args:
@@ -588,7 +1081,6 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
         open_dataset: Local or S3 file validator and lazy scanner.
         overview: Apply form.
         overview_queries: Lazy overview query builder.
-        percentage_chart: Presence/absence chart renderer.
         pl: Polars query API.
     returns:
         Lazy scan and selectable compact table for follow-up judgment inspection.
@@ -596,7 +1088,7 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
     mo.stop(overview.value is None)
     try:
         path, dataset = open_dataset(overview.value["path"])
-        counts, outcomes, reasons, sample, matching_ids = pl.collect_all(
+        counts, sample, matching_ids = pl.collect_all(
             overview_queries(dataset, overview.value), engine="streaming"
         )
     except Exception as error:
@@ -645,27 +1137,18 @@ def _(mo, open_dataset, overview, overview_queries, percentage_chart, pl):
         }
         </style>
         """),
-        mo.md("## Filtered overview"),
+        mo.md("## Przegląd przefiltrowanych wyroków"),
         mo.Html("<div class='dataset-path' style='min-width:0;max-width:100%'>"
                 + mo.plain_text(str(path)).text + "</div>"),
-        mo.ui.table(counts, selection=None),
-        mo.md("### Target coverage\nPercentages use all rows matching the current filters, not just this page. "
-              "Blue means present; grey means absent. Unprocessed rows count as absent."),
-        mo.hstack([
-            percentage_chart("Target fragment found", counts["matched_targets"][0], counts["judgments"][0]),
-            percentage_chart("Total amount available", counts["amounts_present"][0], counts["judgments"][0]),
-        ], widths="equal", wrap=False),
-        mo.md("A target fragment is a saved judgment or full-denial match. "
-              "An available total means `target_total_pln` is set, including **0 PLN**."),
-        mo.md("### Selection and eligibility (unset means not evaluated)"),
-        mo.ui.table(outcomes, selection=None),
-        mo.md("### Top 10 rejection reasons"),
-        mo.ui.table(reasons, selection=None),
-        mo.md(f"### Matching judgments — page {overview.value.get('page', 1)} "
-              f"of {max(1, (counts['judgments'][0] + int(overview.value.get('page_size', 50)) - 1) // int(overview.value.get('page_size', 50)))}"),
-        mo.md("Change **Page** or **Rows per page** above, then click **Apply**. Rows follow file order."),
-        mo.md("All stored columns are shown. Text/JSON cells preview the first 100 characters. "
-              "Select a row, then click **Inspect judgment** below to read its full contents."),
+        mo.ui.table(counts.rename({
+            "judgments": "wyroki", "missing_targets": "bez kwoty", "zero_targets": "kwota 0 zł",
+            "matched_targets": "znaleziony fragment", "amounts_present": "kwota ustalona",
+        }), selection=None),
+        mo.md(f"### Pasujące wyroki — strona {overview.value.get('page', 1)} "
+              f"z {max(1, (counts['judgments'][0] + int(overview.value.get('page_size', 50)) - 1) // int(overview.value.get('page_size', 50)))}"),
+        mo.md("Zmień **Stronę** lub **Wierszy na stronę** powyżej i kliknij **Zastosuj**. Wiersze są w kolejności z pliku."),
+        mo.md("Widoczne są wszystkie zapisane kolumny; komórki z tekstem i JSON pokazują pierwsze 100 znaków. "
+              "Zaznacz wiersz i kliknij **Pokaż wyrok** poniżej, aby zobaczyć całą treść."),
         judgment_table.style({"width": "100%", "max-width": "100%", "min-width": "0", "overflow-x": "auto"}),
     ]).style({"width": "100%", "max-width": "100%", "min-width": "0"})
     return dataset, judgment_table, navigation_ids
@@ -707,26 +1190,26 @@ def _(get_judgment_id, initial_judgment_id, mo, navigation_ids, set_judgment_id)
     _position = navigation_ids.index(_identifier) if _identifier in navigation_ids else None
     _previous_id = navigation_ids[_position - 1] if _position is not None and _position > 0 else None
     _next_id = navigation_ids[_position + 1] if _position is not None and _position + 1 < len(navigation_ids) else None
-    judgment = mo.ui.text(value=_identifier, label="Judgment ID — selected above, or enter another").form(
-        submit_button_label="Inspect judgment", on_change=set_judgment_id,
+    judgment = mo.ui.text(value=_identifier, label="ID wyroku — zaznaczony powyżej lub wpisz inny").form(
+        submit_button_label="Pokaż wyrok", on_change=set_judgment_id,
     )
     previous_judgment = mo.ui.button(
-        label="Previous judgment", disabled=_previous_id is None,
+        label="Poprzedni wyrok", disabled=_previous_id is None,
         on_click=lambda _: set_judgment_id(_previous_id),
     )
     next_judgment = mo.ui.button(
-        label="Next judgment", disabled=_next_id is None,
+        label="Następny wyrok", disabled=_next_id is None,
         on_click=lambda _: set_judgment_id(_next_id),
     )
     mo.vstack([
-        mo.md("## Inspect one judgment\nSelect a row above or enter an ID. "
-              "**Previous judgment** and **Next judgment** open adjacent filtered records immediately, across table pages."),
+        mo.md("## Podgląd wyroku\nZaznacz wiersz powyżej lub wpisz ID. "
+              "**Poprzedni wyrok** i **Następny wyrok** od razu otwierają sąsiednie przefiltrowane wyroki, także z innych stron tabeli."),
         mo.hstack([
             judgment,
             mo.vstack([previous_judgment, next_judgment], align="end"),
         ], align="end", justify="space-between", wrap=False),
-        mo.md(f"Judgment {_position + 1} of {len(navigation_ids)} matching records."
-              if _position is not None else "This ID is outside the current filters, or no records match."),
+        mo.md(f"Wyrok {_position + 1} z {len(navigation_ids)} pasujących."
+              if _position is not None else "Ten wyrok nie pasuje do bieżących filtrów albo żaden wyrok nie pasuje."),
     ])
     return judgment, next_judgment, previous_judgment
 
@@ -755,7 +1238,7 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
             dataset.filter(pl.col("saos_id") == identifier)
             .limit(1).collect(engine="streaming")
         )
-        mo.stop(result.is_empty(), mo.callout(f"Judgment {identifier} is not in the applied file."))
+        mo.stop(result.is_empty(), mo.callout(f"Wyroku {identifier} nie ma w wybranym zbiorze."))
         row = result.row(0, named=True)
         text = row.pop("judgment_text")
         ruling = row.pop("ruling_text")
@@ -773,7 +1256,7 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
 
     mo.vstack([
-        mo.md(f"### Judgment {identifier}"),
+        mo.md(f"### Wyrok {identifier}"),
         mo.json(row),
         mo.ui.tabs({
             label: mo.Html(
@@ -781,59 +1264,19 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
                 'word-break:normal;width:100%;max-width:100%;min-width:0;box-sizing:border-box;'
                 'font-family:system-ui,sans-serif;font-size:18px;line-height:1.65;text-align:left;">'
                 + escape(content) + '</div>'
-            ) if content is not None else mo.md("No normalized text." if label == "Judgment text"
-                                               else f"No {label.lower()} section available.")
-            for label, content in (("Judgment text", text), ("Ruling", ruling), ("Reasoning", reasoning))
+            ) if content is not None else mo.md("Brak znormalizowanego tekstu." if label == "Treść wyroku"
+                                               else f"Brak części: {label.lower()}.")
+            for label, content in (("Treść wyroku", text), ("Sentencja", ruling), ("Uzasadnienie", reasoning))
         } | {
-            "Selected record": mo.json(selected_record) if selected_record is not None else mo.md("No selected record."),
-            "Target": mo.json(target) if target is not None else mo.md("No saved target details."),
-            "Features and evidence": mo.vstack([
-                mo.md("Saved spans and reviews refer to the same judgment text by `start`/`end` offsets. "
-                      "Review answers and scores are shown as stored."),
+            "Wybrany rekord": mo.json(selected_record) if selected_record is not None else mo.md("Brak wybranego rekordu."),
+            "Kwota": mo.json(target) if target is not None else mo.md("Brak zapisanych szczegółów kwoty."),
+            "Cechy i źródła": mo.vstack([
+                mo.md("Zapisane fragmenty i oceny wskazują ten sam tekst wyroku przez pozycje `start`/`end`. "
+                      "Odpowiedzi i wyniki ocen są pokazane tak, jak je zapisano."),
                 mo.json(features),
-            ]) if features is not None else mo.md("No saved feature details."),
+            ]) if features is not None else mo.md("Brak zapisanych szczegółów cech."),
         }).style({"width": "100%", "max-width": "100%", "min-width": "0"}),
     ]).style({"width": "100%", "max-width": "100%", "min-width": "0"})
-
-
-@app.cell
-def _(mo):
-    """Outline the analysis sections to be completed with the selected dataset.
-
-    args:
-        mo: marimo Markdown renderer.
-    returns:
-        Rendered report section.
-    """
-    mo.md(r"""
-### 4. Selekcja i populacja
-
-- W wyniku przetwarzania część wyroków nie trafia do zbioru analitycznego.
-- Zakres zbioru i populacja, której mogą dotyczyć wnioski.
-- Pokrycie względem dostępnych statystyk, jeśli porównanie jest możliwe.
-
-### 5. Przetwarzanie
-
-- Liczba rekordów i przyczyny ubytku na kolejnych etapach.
-- Decyzje dotyczące czyszczenia i porządkowania danych.
-
-### 6. Eksploracja i jakość
-
-- Przykładowe zestawienia kwot, braków lub grup wyroków.
-- Najważniejsze ustalenia dotyczące jakości danych.
-
-### 7. Pomiar
-
-- Definicje zmiennych i sposób ich odczytu.
-- Dostępność potrzebnych części wyroku.
-- Możliwe błędy odczytu i sposoby ich sprawdzenia.
-
-### 8. Ograniczenia i zakres wniosków
-
-- Wpływ selekcji, braków i błędów odczytu na wyniki.
-- Zakres wniosków i przykłady nieodpowiednich zastosowań.
-""")
-    return
 
 
 if __name__ == "__main__":
