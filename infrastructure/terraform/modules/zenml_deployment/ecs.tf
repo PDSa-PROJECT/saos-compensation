@@ -1,12 +1,5 @@
-data "aws_region" "current" {}
-
 resource "aws_ecs_cluster" "this" {
   name = var.name_prefix
-}
-
-resource "aws_cloudwatch_log_group" "this" {
-  name              = "/ecs/${var.name_prefix}"
-  retention_in_days = 7
 }
 
 resource "aws_ecs_task_definition" "this" {
@@ -36,14 +29,6 @@ resource "aws_ecs_task_definition" "this" {
       { name = "ZENML_STORE_BACKUP_STRATEGY", value = "dump-file" },
       { name = "ZENML_STORE_BACKUP_DIRECTORY", value = "/zenml/.zenconfig/migration-backup" },
     ]
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        awslogs-group         = aws_cloudwatch_log_group.this.name
-        awslogs-region        = data.aws_region.current.name
-        awslogs-stream-prefix = "server"
-      }
-    }
   }])
 }
 
@@ -56,5 +41,5 @@ resource "aws_ecs_service" "this" {
   deployment_minimum_healthy_percent = 0
   deployment_maximum_percent         = 100
 
-  depends_on = [aws_instance.this, aws_iam_role_policy.logs]
+  depends_on = [aws_instance.this]
 }
