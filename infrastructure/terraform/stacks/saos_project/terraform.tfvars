@@ -1,5 +1,5 @@
 aws_region   = "eu-north-1"
-project_name = "saos-zenml"
+project_name = "replace-me"
 
 # Replace these with existing networking IDs from the same VPC and region.
 vpc_id           = "vpc-REPLACE_ME"
@@ -14,7 +14,7 @@ server = {
   associate_public_ip = true
 }
 
-stack_name       = "saos-aws-jobs"
+stack_name       = "replace-me"
 registration_url = "http://localhost:8080"
 
 job = {
@@ -24,6 +24,6 @@ job = {
 }
 
 source_dataset = {
-  bucket = "saos-compensation-bucket-549048581262-eu-north-1-an"
-  prefix = "saos_team_aws"
+  bucket = "replace-me"
+  prefix = "replace-me"
 }

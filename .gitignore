@@ -32,6 +32,7 @@ htmlcov/
 
 # Terraform runtime files; only reviewed, non-secret defaults are tracked.
 **/.terraform/
+**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
 *.tfplan
