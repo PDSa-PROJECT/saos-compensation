@@ -17,10 +17,10 @@ server = {
 }
 
 stack_name       = "replace-me"
-registration_url = "http://localhost:8080"
+registration_url = "http://127.0.0.1:8080"
 
 job = {
-  instance_type       = "ml.m5.large"
+  instance_type       = "ml.g5.xlarge"
   volume_size_gib     = 30
   max_runtime_seconds = 3600
 }
