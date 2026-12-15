@@ -54,6 +54,26 @@ def test_model_overrides(config_directory, monkeypatch):
     assert config["embedding"]["revision"] == "pinned-example"
 
 
+def test_s3_model_location_precedence(config_directory, monkeypatch):
+    """Resolve S3 model roots from YAML and environment without real bucket names.
+
+    args:
+        config_directory: Editable processing configuration.
+        monkeypatch: Scoped model-root override.
+    returns:
+        None.
+    """
+    path = config_directory / "basal.yaml"
+    values = {**read_config(path), "s3_uri": "s3://example-models/yaml"}
+    path.write_text(yaml.safe_dump(values))
+    assert load_config(config_directory)["system_one"]["s3_uri"] == values["s3_uri"]
+    monkeypatch.setenv("BASAL_S3_URI", "s3://example-models/environment")
+    assert load_config(config_directory)["system_one"]["s3_uri"].endswith("/environment")
+    monkeypatch.setenv("BASAL_S3_URI", "https://example.com/model")
+    with pytest.raises(ValueError, match="s3_uri"):
+        load_config(config_directory)
+
+
 def test_invalid_runtime_value(config_directory, monkeypatch):
     """Reject malformed environment values before acquisition starts.
 

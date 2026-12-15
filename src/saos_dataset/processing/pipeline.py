@@ -13,7 +13,8 @@ from saos_dataset.storage.files import StorageLimitError, output_limit
 from saos_dataset.storage.records import remove_pending, save_pending, write_result
 from .source import records_from_raw
 from .metadata import add_metadata_features
-from .localities import load_locality_context
+# Temporarily disabled: restore with the locality-loading call below.
+# from .localities import load_locality_context
 
 def check_device(device):
     """
@@ -103,9 +104,13 @@ async def process(config, *, extractor=None, record_source=None):
     check_device(config["system_one"]["device"])
     check_device(config["embedding"]["device"])
     save_checkpoint(directory, checkpoint)
-    localities = load_locality_context(
-        config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
-    )
+    # Temporarily disabled to avoid the Geoportal download during inference.
+    # localities = load_locality_context(
+    #     config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
+    # )
+    localities = None
+    if "court_locality_size" in config["metadata_fields"]:
+        raise ValueError("court_locality_size is temporarily disabled; remove it from metadata_fields")
     if localities is not None:
         digest = localities[2]["sha256"]
         if checkpoint["localities_sha256"] not in (None, digest):

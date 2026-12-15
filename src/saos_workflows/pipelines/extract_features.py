@@ -13,7 +13,8 @@ from saos_dataset.extraction.basal_filtering import extract_predictors
 from saos_dataset.extraction.model.configuration import load_config
 from saos_dataset.extraction.quality import admission_decision, target_rejection_reason
 from saos_dataset.processing.metadata import add_metadata_features
-from saos_dataset.processing.localities import load_locality_context
+# Temporarily disabled: restore with the locality-loading call below.
+# from saos_dataset.processing.localities import load_locality_context
 from saos_dataset.processing.pipeline import check_device
 from saos_dataset.storage.parquet import selected_record
 
@@ -89,10 +90,13 @@ async def extract_with_worker(rows, config):
         for row in rows
     ):
         return await extract_feature_rows(rows, config, None)
-    log_progress("extract_features", "Preparing locality metadata")
-    localities = load_locality_context(
-        config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
-    )
+    # Temporarily disabled to avoid the Geoportal download during inference.
+    # localities = load_locality_context(
+    #     config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
+    # )
+    localities = None
+    if "court_locality_size" in config["metadata_fields"]:
+        raise ValueError("court_locality_size is temporarily disabled; remove it from metadata_fields")
     check_stop()
     check_device(config["system_one"]["device"])
     log_progress("extract_features", f"Starting Basal worker on {config['system_one']['device']}")

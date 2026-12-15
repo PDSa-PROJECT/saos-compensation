@@ -94,40 +94,15 @@ def test_worker_is_closed_on_success_failure_and_cancellation(tmp_path, failure,
     assert started == stopped == [True]
 
 
-def test_model_snapshot_keeps_pinned_revision_and_external_cache(monkeypatch, tmp_path):
-    """Preserve restricted snapshot downloads and the one-worker setting.
+def test_model_requires_s3_location(tmp_path):
+    """Reject unconfigured inference instead of contacting Hugging Face.
 
     args:
-        monkeypatch: Replacement for the external snapshot API.
         tmp_path: Weight cache destination.
 
     returns:
         None.
     """
-    import huggingface_hub
-
-    calls = []
-
-    def snapshot_download(model, **kwargs):
-        """Capture snapshot arguments without contacting the model host.
-
-        args:
-            model: Requested model identifier.
-            kwargs: Snapshot revision, cache and file settings.
-
-        returns:
-            Placeholder cached snapshot path.
-        """
-        calls.append((model, kwargs))
-        return "model-path"
-
-    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot_download)
     model = load_config()["system_one"]
-    assert load_model(model, tmp_path) == "model-path"
-    name, options = calls.pop()
-    assert name == model["model"]
-    assert options["revision"] == model["revision"]
-    assert options["cache_dir"] == tmp_path
-    assert options["max_workers"] == 1
-    assert "model*.safetensors" in options["allow_patterns"]
-    assert "README.md" not in options["allow_patterns"]
+    with pytest.raises(ValueError, match="BASAL_S3_URI"):
+        load_model(model, tmp_path)
