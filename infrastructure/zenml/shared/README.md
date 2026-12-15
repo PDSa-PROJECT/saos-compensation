@@ -1,5 +1,3 @@
-# Private AWS tracking setup
+# Deferred shared tracking setup
 
-The [Terraform guide](../../terraform/README.md) defines a private ECS-hosted ZenML server on one stoppable EC2 micro instance, persistent SQLite, SSM access, and a SageMaker execution stack using the upstream ZenML module. `stacks/saos_project/main.tf` instantiates `modules/zenml_deployment` and `modules/zenml_aws` using existing VPC/subnets. Non-secret values are supplied in that stack's `terraform.tfvars`; no backend configuration is included.
-
-Infrastructure has offline validation only. Existing local tracking remains independent; metadata/artifact migration, remote pipeline packaging and runner integration are still required before running the current notebooks against the AWS orchestrator.
+TODO after local workflow validation: document a standard ZenML server connection, supported metadata database, authentication, backups/migration and artifact access from every client. This is not an active deployment configuration. The local SQLite metadata store and local orchestrator remain the only implemented tracking setup; no infrastructure in `infrastructure/terraform/` is modified or required for local operation.
