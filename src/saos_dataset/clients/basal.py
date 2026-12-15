@@ -2,13 +2,13 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from saos_dataset.extraction.basal_filtering import extract
-from saos_dataset.extraction.model.prompts import MODEL_FILES
 
 
 def load_model(model, cache):
-    """Load the pinned model snapshot from the existing external weight cache.
+    """Download and verify the pinned S3 snapshot in the external weight cache.
 
     args:
         model: Effective model settings with a pinned revision.
@@ -17,15 +17,11 @@ def load_model(model, cache):
     returns:
         Local model snapshot path.
     """
-    from huggingface_hub import snapshot_download
+    from saos_dataset.clients.model_s3 import load_snapshot
 
-    return snapshot_download(
-        model["model"],
-        revision=model["revision"],
-        cache_dir=cache,
-        allow_patterns=MODEL_FILES,
-        max_workers=1,
-    )
+    if not model.get("s3_uri"):
+        raise ValueError("Set BASAL_S3_URI or basal.yaml s3_uri before Basal inference")
+    return load_snapshot(model, cache)
 
 
 def create_server(model, model_path):
@@ -38,12 +34,15 @@ def create_server(model, model_path):
     returns:
         Configured inference server, without starting its worker.
     """
+    model_path = Path(model_path).resolve()
+    if not model_path.is_dir():
+        raise ValueError("Basal requires a prepared local model directory")
     from basal.server import Server, parser
 
     args = parser().parse_args(
         [
             "--model",
-            model_path,
+            str(model_path),
             "--mode",
             model["mode"],
             "--device",

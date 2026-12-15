@@ -128,6 +128,7 @@ class RuntimeSettings(BaseSettings):
     embedding_revision: NonblankString | None = None
     basal_device: Device = "mps"
     basal_model: NonblankString | None = None
+    basal_s3_uri: NonblankString | None = None
     model_cache_path: NonblankString = "basal_weights"
     encoder_cache_path: NonblankString = "embedding_weights"
     localities_path: NonblankString = "tmp/gugik"

@@ -4,7 +4,7 @@ metadata_fields:
 - instance
 - prior_payment # Earlier principal paid in PLN, rounded to int; 0 without confirmation.
 - injured_party_count # Explicit recipients; defaults to 1 when unavailable.
-- court_locality_size # Population class of the court locality (GUGiK).
+# - court_locality_size # Population class of the court locality (GUGiK).
 
 # The damage field must have accepted source evidence.
 text_fields:

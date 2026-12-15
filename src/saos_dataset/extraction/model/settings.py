@@ -2,6 +2,7 @@
 
 import re
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import field_validator
 
@@ -22,6 +23,26 @@ class BasalSettings(Settings):
     minimum_probability: Probability
     maximum_leak_probability: Probability
     amount_minimum_probability: Probability
+    s3_uri: str | None
+
+    @field_validator("s3_uri")
+    @classmethod
+    def s3_location(cls, value):
+        """Validate the optional S3 root used for pinned model snapshots.
+
+        args:
+            cls: Basal settings class.
+            value: S3 bucket and optional root prefix.
+        returns:
+            Validated URI, or None before model loading is requested.
+        """
+        if value is not None:
+            parsed = urlsplit(value)
+            if (parsed.scheme != "s3" or not re.fullmatch(r"[a-z0-9][a-z0-9.-]+", parsed.netloc)
+                    or parsed.query or parsed.fragment or any(char.isspace() for char in value)
+                    or any(part in (".", "..") for part in parsed.path.split("/"))):
+                raise ValueError("s3_uri must be an s3://bucket/optional-prefix URI")
+        return value
 
 
 class FeatureSettings(Settings):

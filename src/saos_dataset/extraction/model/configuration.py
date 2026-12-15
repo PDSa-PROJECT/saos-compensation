@@ -39,6 +39,7 @@ def load_config(directory=None, overrides=None):
     })
     processing = runtime.merge("processing", processing)
     basal = runtime.merge("basal", basal)
+    basal.setdefault("s3_uri", None)
     embedding = targets.get("embedding")
     if (
         runtime.embedding_model is not None
@@ -68,6 +69,8 @@ def load_config(directory=None, overrides=None):
     config["system_one"].update(
         model=basal.model, revision=MODEL_REVISIONS[basal.model]
     )
+    if basal.s3_uri is not None:
+        config["system_one"]["s3_uri"] = basal.s3_uri
     config["system_one"]["mode"] = "mps" if basal.device == "mps" else "eager"
     config["system_one"]["device"] = basal.device
     config["system_one"].update(

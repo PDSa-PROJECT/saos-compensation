@@ -30,6 +30,19 @@ htmlcov/
 .env.*
 !.env.example
 
+# Terraform runtime files; only reviewed, non-secret defaults are tracked.
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfbackend
+*.tfvars
+*.tfvars.json
+!infrastructure/terraform/stacks/saos_project/terraform.tfvars
+crash.log
+crash.*.log
+
 # Local data and generated model artifacts
 /basal_weights/
 /embedding_weights/
