@@ -42,36 +42,32 @@ def _(mo):
 
 ## Projekt badania
 
-Celem projektu jest oszacowanie kwot zadośćuczynień na podstawie informacji o sprawie.
-Na obecnym etapie raport opisuje dane dostępne w SAOS oraz sposób odczytu kwoty i okoliczności zdarzenia będącego przedmiotem sprawy.
+Celem projektu jest oszacowanie kwoty zadośćuczynienia na podstawie informacji o sprawie. Raport opisuje dane z SAOS oraz sposób odczytywania z wyroków kwoty i okoliczności zdarzenia.
 
 ### 1. Pytanie badawcze
 
-**Czy dane zawarte w bazie SAOS pozwalają na oszacowanie kwot zadośćuczynień na podstawie informacji o sprawie?**
+**Czy dane zawarte w bazie SAOS pozwalają oszacować kwoty zadośćuczynień na podstawie informacji o sprawie?**
 
-Pytanie dotyczy jakości i przydatności danych. Ocenie podlegają zrównoważenie surowych danych oraz poprawność odczytu kwoty zadośćuczynienia i cech sprawy, które później posłużą jako dane wejściowe modelu. Jakość przetworzonych danych wpływa bezpośrednio na dokładność modelu i odpowiednie odwzorowanie poszczególnych cech. Od niej zależy też, czy zebrane dane wymagają dalszych poprawek.
+Przepisy nie podają sposobu wyliczenia zadośćuczynienia. Sąd przyznaje „odpowiednią sumę” (art. 445 § 1, art. 446 § 4 i art. 448 k.c., a w procesie karnym art. 46 § 1 k.k.), a jej wysokość ustala na podstawie okoliczności konkretnej sprawy. Poszkodowani, pełnomocnicy i ubezpieczyciele mogą więc oszacować roszczenie przede wszystkim przez porównanie z wcześniejszymi wyrokami. Model uczony na opublikowanych orzeczeniach mógłby takie porównanie usystematyzować, pod warunkiem że z wyroków da się wiarygodnie odczytać kwotę i opis krzywdy.
 
-Poniżej określono zakres oceny jakości danych, jej miary oraz grupy wyroków do porównania.
+Na tym etapie twierdzenie jest opisowe: dotyczy pokrycia i jakości danych, a nie trafności prognoz. Interesuje nas, jaką część orzecznictwa obejmują wyroki z SAOS i jak często automatyczny odczyt kwoty oraz cech sprawy jest zgodny z odczytem ręcznym.
 
 - **Jednostka** — pojedynczy wyrok.
-- **Populacja** — wyroki polskich sądów powszechnych w sprawach o zadośćuczynienie. Analiza obejmie wybrany okres i podzbiór wyroków opublikowanych w Systemie Analizy Orzeczeń Sądowych (SAOS), opisany w części o danych.
+- **Populacja** — wyroki polskich sądów powszechnych, cywilne i karne, w których rozstrzygano o zadośćuczynieniu. Analiza obejmuje wyroki wydane od kwietnia 1999 r. do listopada 2026 r. i opublikowane w Systemie Analizy Orzeczeń Sądowych (SAOS), choć sprzed 2012 r. pochodzą tylko pojedyncze wyroki. SAOS nie jest próbą losową: o publikacji decydują sądy (zob. pkt 4).
 - **Wielkości** — odsetek wyroków z ustaloną kwotą i dostępnymi informacjami o sprawie oraz zgodność odczytu automatycznego z ręcznym na próbie.
-- **Porównanie** — kompletność i zgodność odczytu między typami sądów, okresami i grupami spraw.
+- **Porównanie** — kompletność i zgodność odczytu między szczeblami sądów, okresami i grupami spraw.
 
 ### 2. Wstępny plan analiz
 
-Plan obejmuje dwa zakresy.
-
 - Dane surowe
-    - odsetek odfiltrowanych i nieprzetworzonych rekordów zawierających potrzebne informacje.
+    - odsetek pobranych wyroków, które przed automatycznym odczytem zawierają kwotę w PLN i opis okoliczności sprawy.
 - Dane przetworzone
     - ubytek rekordów,
     - kompletność informacji o sprawie,
     - poprawność odczytu kwoty zadośćuczynienia i cech opisujących okoliczności zdarzenia.
 
-Wysoka kompletność i zgodność z ręcznym odczytem w badanych grupach przemawiałyby za wykorzystaniem zbioru w dalszej analizie.
-Częste braki, rozbieżności lub koncentracja błędów w określonych grupach ograniczałyby zakres jego zastosowania i wymagałyby dodatkowej korekty przetworzonych danych.
-Przy odsetkach zostaną podane liczebności, a ocena zgodności uwzględni niepewność wynikającą z wielkości próby.
+Zbiór nada się do dalszej analizy, jeżeli informacje o sprawie będą w większości kompletne, odczyt automatyczny zgodny z ręcznym, a błędy nie skupią się w jednym szczeblu sądu ani okresie. Błędy skupione w jednej grupie zmieniałyby skład zbioru, a nie wyłącznie jego liczebność.
+Liczebności podano w tabelach pod wykresami, a przy ocenie poprawności kwoty także przedział ufności.
 
 ## Dane
 """)
@@ -94,37 +90,37 @@ def _(mo):
 
 #### Pobranie danych
 
-Źródłem orzeczeń jest System Analizy Orzeczeń Sądowych (SAOS). Za pośrednictwem API wyszukiwane są wyroki sądów powszechnych według daty wydania i zadanych fraz, np. „zadośćuczynienie”. Z wyników wyszukiwania odczytywane są identyfikatory SAOS, na podstawie których pobierana jest pełna treść wyroków. Metadane sądów i wydziałów pobierane są z osobnego zasobu SAOS.
+Źródłem orzeczeń jest SAOS. Przez API wyszukiwane są wyroki sądów powszechnych z zadanego przedziału dat, zawierające słowo „zadośćuczynienie” w dowolnej formie. To szeroki filtr: wyniki obejmują też wyroki, w których zadośćuczynienie pojawia się tylko marginalnie. Dla każdego wyniku pobierana jest pełna treść wyroku, a metadane sądów i wydziałów pochodzą z osobnego zasobu SAOS.
 
-Po wyborze zbioru zostaną podane data pobrania, parametry zapytania, liczba pobranych wyroków oraz rozkład wyroków według lat, sądów i wydziałów.
+Każdy wyrok jest osobnym rekordem, więc jedna sprawa może występować w zbiorze kilka razy, np. jako wyrok sądu pierwszej i drugiej instancji. Rozkład wyroków według szczebla sądu, roku i miejscowości przedstawiono niżej.
 """),
         mo.image(_assets / "saos-pobranie.png", alt="Pobieranie wyroków i metadanych z API SAOS do surowych plików JSON", width=310),
         mo.md(r"""
 #### Przetwarzanie danych
 
-Po ujednoliceniu tekstu i dołączeniu metadanych sądu oraz wydziału wydobywa się potrzebne informacje z treści wyroków.
+Z treści wyroków odczytuje się osobno kwotę i cechy sprawy. Rozdzielenie tych kroków ułatwia sprawdzenie, czy opis sprawy przekazywany modelowi regresji nie ujawnia zasądzonej kwoty.
 
 ##### Ustalenie kwoty zadośćuczynienia
 
-Na listę kandydatów trafiają kwoty zapisane liczbowo w PLN, znalezione w zdaniach lub fragmentach zdań zawierających określone rdzenie słów, np. „zasądz”, „żąd” lub „wypłac”. Każdą z nich ocenia się osobno na podstawie krótkiego fragmentu tekstu wokół zapisu kwoty. Dzięki temu w tym samym zdaniu można odróżnić np. kwotę żądaną od przyznanej.
+Na listę kandydatów trafiają kwoty zapisane liczbowo w PLN, znalezione w zdaniach lub fragmentach zdań zawierających określone rdzenie słów, np. „zasądz”, „żąd” lub „wypłac”. Każdą z nich ocenia się osobno na podstawie krótkiego fragmentu tekstu wokół zapisu kwoty. Jedno zdanie może bowiem zawierać zarówno kwotę żądaną, jak i przyznaną.
 
-Do oceny wykorzystuje się **dwie grupy zdań wzorcowych**:
+Do oceny służą m.in. dwie grupy zdań wzorcowych:
 
 - **Wzorce zasądzenia** obejmują sformułowania, w których sąd przyznaje świadczenie w bieżącym rozstrzygnięciu, np. „zasądza od pozwanego na rzecz powoda kwotę 100 zł”.
-- **Wzorce dla kwot o innej roli** obejmują m.in. żądania stron, wcześniejsze wypłaty i koszty procesu, np. „powód wnosi o zasądzenie kwoty 100 zł” lub „ubezpieczyciel wypłacił poszkodowanemu 100 zł”. Samo wystąpienie słowa „zasądzenie” może więc wskazywać także na treść żądania.
+- **Wzorce dla kwot o innej roli** obejmują m.in. żądania stron, wcześniejsze wypłaty, koszty procesu i odsetki, np. „powód wnosi o zasądzenie kwoty 100 zł” lub „ubezpieczyciel wypłacił poszkodowanemu 100 zł”.
 
-Model `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` przekształca otoczenie każdej kwoty i zdania wzorcowe w wektory, które następnie sprawdza się pod kątem podobieństwa cosinusowego.
+Otoczenie kwoty i zdania wzorcowe zamienia się na wektory modelem `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` i porównuje za pomocą podobieństwa cosinusowego.
 
-1. **Sprawdzenie innych ról.** Jeżeli podobieństwo do jednego z dopuszczonych wzorców tej grupy jest większe niż 0,85, kwota nie jest dalej sprawdzana pod kątem zasądzenia.
+1. **Sprawdzenie innych ról.** Jeżeli podobieństwo do któregokolwiek wzorca tej grupy przekracza 0,85, kwoty nie uznaje się za zasądzoną.
 2. **Sprawdzenie zasądzenia.** Pozostałe fragmenty, które mogą dotyczyć bieżącego rozstrzygnięcia, porównywane są ze wzorcami zasądzenia. Do ustalenia kwoty wykorzystuje się dopasowania powyżej tego samego progu. Wartość odczytywana jest z oryginalnego tekstu wyroku. Konfiguracja wzorców i progu: `configs/dataset/processing/targets.yaml`.
 
 ##### Wyznaczenie cech sprawy
 
-Model językowy **`Remek/basal-2.0-4.5B`** wyszukuje fragmenty dotyczące przyczyny szkody, doznanej szkody lub krzywdy oraz czynności utrudnionych albo niemożliwych w jej następstwie. Analiza koncentruje się na ustaleniach faktycznych sądu. Jeżeli nie rozpoznano nagłówka ustaleń faktycznych, wykorzystywana jest odpowiednia część uzasadnienia. Każdej cesze odpowiada osobne pytanie, a wskazany fragment wiąże się z konkretnymi zdaniami wyroku. Wartość cechy stanowi cytat z tekstu źródłowego.
+Model językowy `Remek/basal-2.0-4.5B` (dalej: Basal) wyszukuje w ustaleniach faktycznych sądu fragmenty o przyczynie szkody, samej szkodzie lub krzywdzie oraz czynnościach, które stały się utrudnione albo niemożliwe. Gdy nagłówka ustaleń faktycznych nie da się rozpoznać, przeszukuje się uzasadnienie. Każdej cesze odpowiada osobne pytanie, a wartością cechy jest cytat ze wskazanych zdań wyroku.
 
-W drugim kroku Basal ocenia, czy cytat opisuje fakty, odpowiada na pytanie o daną cechę i dotyczy właściwej osoby. Odrzucane są fragmenty zawierające oznaczenia waluty, same odwołania do dowodów lub treści, które mogą ujawniać wynik sprawy.
+W drugim kroku Basal ocenia, czy cytat opisuje fakty, odpowiada na pytanie o daną cechę i dotyczy osoby dochodzącej roszczenia, a nie np. jej krewnych. Odrzucane są fragmenty zawierające oznaczenia waluty, same odwołania do dowodów lub treści, które mogą ujawniać wynik sprawy.
 
-Rok wydania wyroku i typ sądu pochodzą z metadanych SAOS. Liczba uprawnionych wynika z treści zaakceptowanych fragmentów rozstrzygnięcia, a kategoria wielkości miejscowości sądu jest ustalana na podstawie danych GUGiK. Do zbioru analitycznego dopuszczane są rekordy z ustaloną kwotą i opisem szkody popartym treścią wyroku.
+Rok wydania wyroku i szczebel sądu pochodzą z metadanych SAOS, a liczba uprawnionych z sentencji. Wielkość miejscowości sądu pochodzi z obecnych danych Głównego Urzędu Geodezji i Kartografii (GUGiK), a nie z roku wydania wyroku. Do zbioru analitycznego trafiają tylko wyroki z ustaloną kwotą i opisem szkody potwierdzonym w tekście.
 """),
         mo.image(_assets / "saos-przeplyw-rekordow.png", alt="Przetwarzanie surowych rekordów JSON i ścieżki odrzucenia", width=310),
     ])
@@ -717,7 +713,7 @@ def _(bar_chart, format_count, mo, report_rows, report_text):
               f"{format_count(int(_cities['wyroki'].slice(_top).sum()))} wyroków (pełna lista w tabeli)."
               if _cities.height > _top else "")
     mo.vstack([
-        mo.md("#### Miejscowość sądu\nMiejscowość pochodzi z nazwy sądu, dlatego jest w miejscowniku."),
+        mo.md("#### Miejscowość sądu\nNazwy miejscowości podano w miejscowniku, tak jak w nazwie sądu (np. „w Warszawie”)."),
         bar_chart(f"Miejscowość sądu (top {_top})", _cities["court_city"].head(_top).to_list(),
                   _cities["wyroki"].head(_top).to_list(), total=report_rows.height),
         mo.md(_other),
@@ -763,7 +759,7 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
                      .select(pl.col("target_status").replace(_reasons).alias("powód braku kwoty"), "wyroki"))
         _output = mo.vstack([
             mo.md(f"#### Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
-                  f"(także 0 zł przy oddaleniu powództwa) ustalono dla **{format_count(_with_target)}** z nich."),
+                  f"ustalono dla **{format_count(_with_target)}** z nich."),
             mo.md("##### Pokrycie kwot\nDwa pierwsze wykresy liczone są ze wszystkich wyroków zbioru, "
                   "trzeci z wyroków z ustaloną kwotą."),
             mo.hstack([
@@ -772,9 +768,8 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
                 percentage_chart("Kwota dodatnia wśród ustalonych", int((report_rows["target"] > 0).sum()),
                                  _with_target, present_label="Powyżej 0 zł", absent_label="0 zł"),
             ], widths="equal", wrap=False),
-            mo.md("Fragment z kwotą to zapisane dopasowanie zasądzenia lub pełnego oddalenia powództwa. "
-                  "Ustalona kwota oznacza, że `target_total_pln` jest wypełnione, także wartością **0 zł**. "
-                  "Trzeci wykres dzieli ustalone kwoty na dodatnie i równe 0 zł (oddalone powództwo)."),
+            mo.md("Fragment z kwotą to zdanie dopasowane do wzorców zasądzenia albo oddalenia powództwa w całości. "
+                  "Fragment nie zawsze daje kwotę łączną, np. gdy kwota przypada na osobę, a liczby uprawnionych nie podano."),
             mo.md("**Dlaczego kwoty nie ustalono**"),
             mo.ui.table(_statuses, selection=None),
             report_text("target_retention", "jaka część wyroków zachowuje kwotę po jej wyszukaniu i jakie są główne przyczyny ubytku."),

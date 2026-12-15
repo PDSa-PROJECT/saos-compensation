@@ -8,6 +8,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 Added data_report/data_report_nb.py, the interactive marimo data report: the theory from data_report.ipynb (sections 1–3 with both diagrams), then dataset selection from a copy of notebooks/explore_dataset.py, and the outline of analysis sections 4–8 at the end. Relative dataset directories, including the default saos_datasets, resolve against the repository root, so it runs from data_report/ or the root. The original explorer and its tests are unchanged.
 
+The report prose (sections 1–3 in data_report_nb.py and the per-dataset chart descriptions in data_report/txt/) describes tendencies and their consequences rather than repeating figures: legal basis and descriptive claim type, publication-driven court-level imbalance, temporal drift and inflation, city size confounded with court level, definitional versus measurement loss of targets, and the review finding that amounts read from the reasoning cause most errors, mainly in appellate judgments. Data, assets and charts are unchanged.
+
 Reframed the Polish data report around whether SAOS data support estimating compensation from case information. The report assesses data coverage, completeness and extraction agreement across groups of judgments. The Polish prose through section 3 was revised for clarity while retaining the study scope and methods. Later sections use short topic prompts. Dataset-specific counts, diagnostics, executed outputs and the division of work remain pending.
 
 Native GitHub stack #79 targets main in order #78, #72, #73, #74 and #76. PR #78 uses the original #71 head. Retargeting #72 to #78 cleared its file conflict. Revert PR #77 remains open separately.
@@ -94,8 +96,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-17: Published the reconciled #66 -> #67 -> #68 chain. PR #68 targets split-download-processing and is assigned to Marcin-Brzykcy; #67 documents broad search and full-source acquisition. Confirmed main ancestry through every layer, clean worktree and focused PR diffs. Combined suite: 547 passed, five optional checks skipped; Ruff passed. GitHub CI/review is monitored separately; no landing requested.
 
 - 2026-11-17: Registered native GitHub stack #69 with ordered PRs [66, 67, 68] after confirming all had stack=null despite correct chained bases. Independently verified each membership/position and the stack base main. No merge, auto-merge, rebase or source changes; runtime tests were not repeated for metadata-only organization.
 
@@ -194,3 +194,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-13: The user manually verified the 100-record target-quality review; target_quality_intro.md now states the manual verification and no longer names the CSV file. CSV counts unchanged (75/99 correct).
 
 - 2026-12-13: In data_report_nb.py moved the target coverage donuts from the judgment viewer into the chapter 4 target-retention section (computed over the whole dataset, before the missing-target table) and added a third donut splitting found targets into positive and 0 zł amounts (78.9% positive). Removed the viewer's selection/eligibility and rejection-reason tables with their queries, and the target_quality description placeholder. Verified in headless Chrome; exploration tests pass.
+
+- 2026-12-15: Revised the data report prose without changing data, assets, charts or code (verified by AST comparison and the review CSV checksum). Removed obvious statements, added legal context and analytic interpretation of the chart tendencies and the target-quality review, then ran two sentence-level reviewer/writer rounds focused on AI-sounding phrasing, redundancy and factual consistency with the frozen figures. Placeholder sections 4–8 remain empty; download date and script name are still missing from section 3.
