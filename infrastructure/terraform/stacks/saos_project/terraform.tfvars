@@ -5,6 +5,8 @@ project_name = "replace-me"
 vpc_id           = "vpc-REPLACE_ME"
 server_subnet_id = "subnet-REPLACE_ME"
 job_subnet_ids   = ["subnet-REPLACE_ME"]
+# Include the VPC main route table if the job subnets inherit it.
+job_route_table_ids = ["rtb-REPLACE_ME"]
 
 server = {
   instance_type       = "t3.micro"
@@ -24,6 +26,12 @@ job = {
 }
 
 source_dataset = {
+  bucket = "replace-me"
+  prefix = "replace-me"
+}
+
+# Set BASAL_S3_URI to s3://<bucket>/<prefix> in the inference job.
+model_assets = {
   bucket = "replace-me"
   prefix = "replace-me"
 }

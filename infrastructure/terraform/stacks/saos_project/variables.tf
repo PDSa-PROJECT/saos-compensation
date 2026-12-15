@@ -12,7 +12,7 @@ variable "project_name" {
 }
 
 variable "vpc_id" {
-  description = "Existing VPC; networking is not created or managed by this stack."
+  description = "Existing VPC; this stack adds an S3 gateway endpoint to the supplied job route tables."
   type        = string
 
   validation {
@@ -69,6 +69,19 @@ variable "job" {
 }
 
 variable "source_dataset" {
+  type = object({
+    bucket = string
+    prefix = string
+  })
+}
+
+variable "job_route_table_ids" {
+  description = "Existing effective route tables for every job subnet."
+  type        = list(string)
+}
+
+variable "model_assets" {
+  description = "Existing bucket and prefix used as the BASAL_S3_URI root."
   type = object({
     bucket = string
     prefix = string

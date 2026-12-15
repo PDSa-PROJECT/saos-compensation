@@ -5,6 +5,20 @@ locals {
   execution_role_name = reverse(split("/", local.execution_role_arn))[0]
 }
 
+resource "aws_iam_role_policy" "model_assets" {
+  name = "saos-model-assets"
+  role = local.execution_role_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "s3:GetObject"
+      Resource = "arn:aws:s3:::${var.model_assets.bucket}/${var.model_assets.prefix}/*"
+    }]
+  })
+}
+
 # Upstream places PassRole in the optional step-operator policy. The orchestrator
 # still needs it when that component is disabled.
 resource "aws_iam_role_policy" "pipeline_submission" {

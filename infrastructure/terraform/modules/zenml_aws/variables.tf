@@ -30,6 +30,29 @@ variable "job_security_group_ids" {
   }
 }
 
+variable "job_route_table_ids" {
+  description = "Effective route tables for all job subnets, including the main table when implicitly associated."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.job_route_table_ids) > 0 && alltrue([for id in var.job_route_table_ids : can(regex("^rtb-[0-9a-f]+$", id))])
+    error_message = "Supply the existing route table IDs used by the job subnets."
+  }
+}
+
+variable "model_assets" {
+  description = "Existing S3 model root containing <model>/<revision>/ snapshots and manifests."
+  type = object({
+    bucket = string
+    prefix = string
+  })
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9.-]+$", var.model_assets.bucket)) && can(regex("^[A-Za-z0-9_/-]+$", var.model_assets.prefix)) && !startswith(var.model_assets.prefix, "/") && !endswith(var.model_assets.prefix, "/")
+    error_message = "Use a bucket name and a nonempty prefix without wildcards or leading/trailing slashes."
+  }
+}
+
 variable "stack_name" {
   type = string
 }
