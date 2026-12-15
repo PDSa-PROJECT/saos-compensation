@@ -36,6 +36,7 @@ htmlcov/
 *.tfstate
 *.tfstate.*
 *.tfplan
+*.tfbackend
 *.tfvars
 *.tfvars.json
 !infrastructure/terraform/stacks/saos_project/terraform.tfvars
