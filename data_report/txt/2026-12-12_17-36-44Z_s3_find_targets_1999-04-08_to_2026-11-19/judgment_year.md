@@ -1,3 +1,3 @@
-Liczba wyroków szybko rośnie po 2012 roku, osiąga szczyt w połowie dekady, a od 2019 roku spada. Rok 2026 jest niepełny, bo zbiór kończy się w listopadzie. Z ostatnich lat pochodzi kilka razy mniej wyroków niż z lat 2013–2018. Spadek może wynikać z mniejszej liczby publikacji lub opóźnień w zasilaniu SAOS, ale też ze zmian w samych sprawach.
+Liczba wyroków szybko rośnie po 2012 roku, osiąga szczyt w połowie dekady, a od 2019 roku spada. Spadek może wynikać ze zmniejszenia nakładu prac nad rozwojem i zasilaniem systemu SAOS.
 
-Kwoty są nominalne, a większość wyroków zapadła przed wysoką inflacją lat 2022–2023. Model uczony na całym zbiorze może przez to zaniżać kwoty zasądzane obecnie. Niezależnie od inflacji sądy mogą z czasem przyznawać wyższe kwoty. Porównanie kwot z różnych lat wymaga przeliczenia ich na ceny stałe, a błąd modelu trzeba oceniać osobno dla najnowszych wyroków.
+Większość wyroków zapadła przed wysoką inflacją lat 2022–2023. Model uczony na całym zbiorze może przez to zaniżać kwoty zasądzane obecnie, dlatego porównanie kwot z różnych lat wymaga przeliczenia ich na ceny stałe.

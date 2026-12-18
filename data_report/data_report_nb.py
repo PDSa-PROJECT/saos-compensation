@@ -72,26 +72,37 @@ Celem projektu jest oszacowanie kwoty zadośćuczynienia na podstawie informacji
 
 **Czy dane zawarte w bazie SAOS pozwalają oszacować kwoty zadośćuczynień na podstawie informacji o sprawie?**
 
-Przepisy nie podają sposobu wyliczenia zadośćuczynienia. Sąd przyznaje „odpowiednią sumę” (art. 445 § 1, art. 446 § 4 i art. 448 k.c., a w procesie karnym art. 46 § 1 k.k.), a jej wysokość ustala na podstawie okoliczności konkretnej sprawy. Poszkodowani, pełnomocnicy i ubezpieczyciele mogą więc oszacować roszczenie przede wszystkim przez porównanie z wcześniejszymi wyrokami. Model uczony na opublikowanych orzeczeniach mógłby takie porównanie usystematyzować, pod warunkiem że z wyroków da się wiarygodnie odczytać kwotę i opis krzywdy.
+Przepisy nie podają sposobu wyliczenia zadośćuczynienia. Sąd przyznaje „odpowiednią sumę” (art. 445 § 1, art. 446 § 4 i art. 448 k.c., a w procesie karnym art. 46 § 1 k.k.), a jej wysokość ustala na podstawie okoliczności konkretnej sprawy. Poszkodowani, pełnomocnicy i ubezpieczyciele mogą więc oszacować roszczenie przede wszystkim przez porównanie z wcześniejszymi wyrokami. Model uczony na opublikowanych orzeczeniach mógłby takie porównanie usystematyzować, pod warunkiem że z wyroków da się wiarygodnie odczytać kwotę i opis krzywdy. Co więcej, odpowiednio przygotowany potok predykcji pozwoliłby samodzielnie opisać okoliczności nowej sprawy, które w tej pracy pełnią rolę cech, i na tej podstawie otrzymać szacunek kwoty. Takie podejście mogłoby uczynić wstępne szacowanie roszczenia wygodniejszym niż ręczne przeszukiwanie orzecznictwa.
 
-Na tym etapie twierdzenie jest opisowe: dotyczy pokrycia i jakości danych, a nie trafności prognoz. Interesuje nas, jaką część orzecznictwa obejmują wyroki z SAOS i jak często automatyczny odczyt kwoty oraz cech sprawy jest zgodny z odczytem ręcznym.
+Na tym etapie twierdzenie jest opisowe: dotyczy pokrycia i jakości danych. W pracy sprawdza się, jaką część orzecznictwa obejmują wyroki z SAOS i jak często automatyczny odczyt kwoty oraz cech sprawy jest zgodny z odczytem ręcznym.
+
+Zakres pytania określają cztery składniki: jednostka analizy, populacja, mierzone wielkości i porównanie.
 
 - **Jednostka** — pojedynczy wyrok.
-- **Populacja** — wyroki polskich sądów powszechnych, cywilne i karne, w których rozstrzygano o zadośćuczynieniu. Analiza obejmuje wyroki wydane od kwietnia 1999 r. do listopada 2026 r. i opublikowane w Systemie Analizy Orzeczeń Sądowych (SAOS), choć sprzed 2012 r. pochodzą tylko pojedyncze wyroki. SAOS nie jest próbą losową: o publikacji decydują sądy (zob. pkt 4).
+- **Populacja docelowa** — wszystkie wyroki polskich sądów powszechnych (rejonowych, okręgowych i apelacyjnych), cywilne i karne, w których rozstrzygano o zadośćuczynieniu.
+- **Populacja badana** — wyroki z tej populacji opublikowane w Systemie Analizy Orzeczeń Sądowych (SAOS) i wydane od kwietnia 1999 r. do listopada 2026 r., choć sprzed 2012 r. pochodzą tylko pojedyncze wyroki. W tym okresie zmieniały się ceny i praktyka zasądzania, więc kwoty, które są zmienną celu, nie są wprost porównywalne między latami. Model uczony na tych danych będzie musiał uwzględnić czas wydania wyroku (zob. pkt 2).
 - **Wielkości** — odsetek wyroków z ustaloną kwotą i dostępnymi informacjami o sprawie oraz zgodność odczytu automatycznego z ręcznym na próbie.
 - **Porównanie** — kompletność i zgodność odczytu między szczeblami sądów, okresami i grupami spraw.
 
 ### 2. Wstępny plan analiz
 
-- Dane surowe
-    - odsetek pobranych wyroków, które przed automatycznym odczytem zawierają kwotę w PLN i opis okoliczności sprawy.
-- Dane przetworzone
-    - ubytek rekordów,
-    - kompletność informacji o sprawie,
-    - poprawność odczytu kwoty zadośćuczynienia i cech opisujących okoliczności zdarzenia.
+Analizy przebiegają w dwóch etapach. Najpierw ocenia się dane surowe: sprawdza się, jaka część pobranych wyroków jeszcze przed automatycznym odczytem zawiera kwotę zapisaną w PLN i opis okoliczności sprawy. Następnie ocenia się dane przetworzone: ile wyroków odpada na kolejnych etapach przetwarzania i z jakich powodów, jak kompletne są odczytane informacje o sprawie oraz jak często automatyczny odczyt kwoty zadośćuczynienia i cech opisujących okoliczności zdarzenia zgadza się z odczytem ręcznym na próbie wyroków.
 
-Zbiór nada się do dalszej analizy, jeżeli informacje o sprawie będą w większości kompletne, odczyt automatyczny zgodny z ręcznym, a błędy nie skupią się w jednym szczeblu sądu ani okresie. Błędy skupione w jednej grupie zmieniałyby skład zbioru, a nie wyłącznie jego liczebność.
+Zbiór nada się do dalszej analizy, jeżeli informacje o sprawie będą w większości kompletne, odczyt automatyczny zgodny z ręcznym bądź możliwy do poprawienia w kolejnym, zautomatyzowanym kroku, a błędy nie skupią się w jednym szczeblu sądu ani okresie. Błędy skupione w jednej grupie zmieniałyby skład zbioru, a nie wyłącznie jego liczebność.
+
+Odpowiedź podważałby duży odsetek wyroków bez opisu krzywdy, niska zgodność odczytu kwoty albo błędy skupione w jednej grupie wyroków, np. w orzeczeniach sądów drugiej instancji.
+
+**Zagrożenia i sposoby ich sprawdzenia**
+
+- **Wyciek informacji o rozstrzygnięciu.** Uzasadnienie powstaje po wydaniu wyroku, a sąd pisze je z myślą o podjętym już rozstrzygnięciu: dobiera i opisuje fakty tak, aby uzasadniały przyznaną kwotę. Opis krzywdy odczytany z uzasadnienia może więc pośrednio ujawniać wynik sprawy. Sprawdzenie: cechy pochodzą z ustaleń faktycznych, fragmenty z kwotami i oceną wyniku są odrzucane, a próba cytatów jest przeglądana ręcznie.
+- **Błąd pomiaru kwoty.** Kwota odczytana z uzasadnienia, zwłaszcza w wyrokach sądów odwoławczych, może pochodzić z wcześniejszego etapu sprawy. Sprawdzenie: ręczna ocena losowej próby kwot, osobno dla sentencji i uzasadnienia.
+- **Zmiany kwot w czasie.** Większość wyroków zapadła przed wysoką inflacją lat 2022–2023. Sprawdzenie: rozkład wyroków w czasie i porównanie kwot po przeliczeniu na ceny stałe (zob. 4.3 i 4.6).
+- **Powiązane wyroki.** Ta sama sprawa może występować jako wyrok pierwszej i drugiej instancji. Losowy podział na zbiór uczący i testowy umieściłby te same fakty w obu. Sprawdzenie: łączenie wyroków po sygnaturach akt i podział grupowy.
+- **Selekcja publikacyjna.** O publikacji w SAOS decydują sądy, więc struktura zbioru może odbiegać od ogółu spraw. Sprawdzenie: opis struktury zbioru według szczebli sądów i lat wydania wyroków (zob. 4.2 i 4.3).
+
 Liczebności podano w tabelach pod wykresami, a przy ocenie poprawności kwoty także przedział ufności.
+
+Jeżeli dane okażą się wystarczające, w artykule powstanie model regresji przewidujący kwotę zadośćuczynienia na podstawie opisu zdarzenia, krzywdy i jej skutków oraz cech sądu, bez fragmentów ujawniających kwotę. Wyroki z tej samej sprawy trafią do jednego podzbioru (podział grupowy), a przekształcenia cech zostaną dopasowane wyłącznie na zbiorze uczącym. Model zostanie porównany z prostymi regułami bazowymi, czyli medianą kwot w całym zbiorze uczącym oraz w grupach według szczebla sądu i roku wyroku. Miarami będą średni błąd bezwzględny (MAE) i pierwiastek błędu średniokwadratowego (RMSE) na zbiorze testowym.
 
 ## Część II. Dane
 """)
@@ -116,13 +127,15 @@ def _(mo):
 
 Źródłem orzeczeń jest SAOS. Przez API wyszukiwane są wyroki sądów powszechnych z zadanego przedziału dat, zawierające słowo „zadośćuczynienie” w dowolnej formie. To szeroki filtr: wyniki obejmują też wyroki, w których zadośćuczynienie pojawia się tylko marginalnie. Dla każdego wyniku pobierana jest pełna treść wyroku, a metadane sądów i wydziałów pochodzą z osobnego zasobu SAOS.
 
-Każdy wyrok jest osobnym rekordem, więc jedna sprawa może występować w zbiorze kilka razy, np. jako wyrok sądu pierwszej i drugiej instancji. Rozkład wyroków według szczebla sądu, roku i miejscowości przedstawiono niżej.
+Dane pobiera notatnik `notebooks/run_pipeline.py`. Datę pobrania i dokładne parametry zapytania każdego zbioru podaje panel metadanych poniżej.
+
+Jednostką analizy jest pojedynczy wyrok o identyfikatorze `saos_id`. Jedna sprawa może występować w zbiorze kilka razy, np. jako wyrok sądu pierwszej i drugiej instancji. Pojedyncze wyroki nie są łączone w sprawy. Powiązania między nimi można odtworzyć z sygnatur akt i odwołań w treści, co trzeba uwzględnić przy podziale na zbiór uczący i testowy. Przebieg pobierania danych pokazuje schemat poniżej.
 """),
         mo.image(_assets / "saos-pobranie.png", alt="Pobieranie wyroków i metadanych z API SAOS do surowych plików JSON", width=403),
         mo.md(r"""
 #### 3.2. Przetwarzanie danych
 
-Z treści wyroków odczytuje się osobno kwotę i cechy sprawy. Rozdzielenie tych kroków ułatwia sprawdzenie, czy opis sprawy przekazywany modelowi regresji nie ujawnia zasądzonej kwoty.
+Z treści wyroków odczytuje się osobno kwotę i cechy sprawy. Rozdzielenie tych kroków pozwala przede wszystkim ocenić osobno dokładność rozwiązań zastosowanych na każdym etapie.
 
 ##### 3.2.1. Ustalenie kwoty zadośćuczynienia
 
@@ -140,9 +153,9 @@ Otoczenie kwoty i zdania wzorcowe zamienia się na wektory modelem `sentence-tra
 
 ##### 3.2.2. Wyznaczenie cech sprawy
 
-Model językowy `Remek/basal-2.0-4.5B` (dalej: Basal) wyszukuje w ustaleniach faktycznych sądu fragmenty o przyczynie szkody, samej szkodzie lub krzywdzie oraz czynnościach, które stały się utrudnione albo niemożliwe. Gdy nagłówka ustaleń faktycznych nie da się rozpoznać, przeszukuje się uzasadnienie. Każdej cesze odpowiada osobne pytanie, a wartością cechy jest cytat ze wskazanych zdań wyroku.
+Model językowy `Remek/basal-2.0-4.5B` wyszukuje w ustaleniach faktycznych sądu fragmenty o przyczynie szkody, samej szkodzie lub krzywdzie oraz czynnościach, które stały się utrudnione albo niemożliwe. Gdy nagłówka ustaleń faktycznych nie da się rozpoznać, przeszukuje się uzasadnienie. Każdej cesze odpowiada osobne pytanie, a wartością cechy jest cytat ze wskazanych zdań wyroku.
 
-W drugim kroku Basal ocenia, czy cytat opisuje fakty, odpowiada na pytanie o daną cechę i dotyczy osoby dochodzącej roszczenia, a nie np. jej krewnych. Odrzucane są fragmenty zawierające oznaczenia waluty, same odwołania do dowodów lub treści, które mogą ujawniać wynik sprawy.
+W drugim kroku Basal ocenia, czy cytat opisuje fakty, odpowiada na pytanie o daną cechę i dotyczy osoby dochodzącej roszczenia, a nie np. jej krewnych. Spełnienie każdego z tych warunków model określa liczbowo, a fragmenty z wynikiem poniżej ustalonego progu są odrzucane. Wyrok bez przyjętego opisu krzywdy nie trafia do zbioru analitycznego.
 
 Rok wydania wyroku i szczebel sądu pochodzą z metadanych SAOS, a liczba uprawnionych z sentencji. Wielkość miejscowości sądu pochodzi z obecnych danych Głównego Urzędu Geodezji i Kartografii (GUGiK), a nie z roku wydania wyroku. Do zbioru analitycznego trafiają tylko wyroki z ustaloną kwotą i opisem szkody potwierdzonym w tekście.
 """),
@@ -175,10 +188,11 @@ def _(mo):
 
 
 @app.cell
-def _(dataset_footer, json, mo, report_dataset):
+def _(dataset_footer, escape, json, mo, report_dataset):
     """Show the selected artifact's recorded provenance before judgment tables.
 
     args:
+        escape: HTML escaping for literal metadata values.
         dataset_footer: Local or S3 Parquet metadata reader.
         json: Saved footer metadata decoder.
         mo: Notebook tables and expandable details.
@@ -223,8 +237,12 @@ def _(dataset_footer, json, mo, report_dataset):
         mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
     mo.callout(mo.vstack([
         mo.md("**Metadane zbioru do rozdziału 4**"),
-        mo.ui.table(_details, selection=None, pagination=False, show_data_types=False,
-                    wrapped_columns=["Wartość"]),
+        # A plain two-column table avoids the empty filler column of the interactive table widget.
+        mo.Html('<table style="border-collapse:collapse;font-size:14px;line-height:1.5">' + "".join(
+            f'<tr style="border-bottom:1px solid rgba(127,127,127,0.25)">'
+            f'<td style="padding:4px 16px 4px 0;opacity:0.75;white-space:nowrap;vertical-align:top">{escape(_row["Pole"])}</td>'
+            f'<td style="padding:4px 0;overflow-wrap:anywhere">{escape(str(_row["Wartość"]))}</td></tr>'
+            for _row in _details) + "</table>"),
         mo.accordion({
             "Parametry uruchomienia": mo.json(dataset_metadata.get("parameters") or {}),
             "Wersje zbiorów wejściowych": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
@@ -618,7 +636,37 @@ def _(escape, mo):
             f'style="display:block;width:100%;max-width:{width}px">{"".join(parts)}</svg></figure>'
         )
 
-    return bar_chart, column_chart, format_count
+    def plain_table(frame):
+        """Render a small table as plain HTML, sized to its columns rather than the page width.
+
+        args:
+            frame: Polars DataFrame with display-ready column names.
+        returns:
+            HTML table; numbers are right-aligned and formatted with Polish thousands spacing.
+        """
+        cell = "padding:4px 16px 4px 0;border-bottom:1px solid rgba(127,127,127,0.25)"
+
+        def shown(value):
+            """Format one cell value.
+
+            args:
+                value: Raw cell value.
+            returns:
+                Escaped text and its alignment.
+            """
+            if isinstance(value, int) and not isinstance(value, bool):
+                # Polish typography groups thousands from five digits, which also keeps years like 2012 intact.
+                return (format_count(value) if abs(value) >= 10_000 else str(value)), "right"
+            return escape("" if value is None else str(value)), "left"
+
+        header = "".join(f'<th style="{cell};text-align:left;opacity:0.75;font-weight:600">{escape(name)}</th>'
+                         for name in frame.columns)
+        rows = "".join("<tr>" + "".join(f'<td style="{cell};text-align:{align}">{text}</td>'
+                                        for text, align in map(shown, row)) + "</tr>" for row in frame.iter_rows())
+        return mo.Html(f'<table style="border-collapse:collapse;font-size:14px;line-height:1.5">'
+                       f'<tr>{header}</tr>{rows}</table>')
+
+    return bar_chart, column_chart, format_count, plain_table
 
 
 @app.cell(hide_code=True)
@@ -716,10 +764,31 @@ def _(SCHEMA, dataset_footer, default_files, load_report_rows, mo, report_datase
 
 
 @app.cell
-def _(bar_chart, mo, pl, report_rows, report_text):
+def _(mo, report_rows, report_text):
+    """Describe the selection chain from a court case to a record of the chapter 4 dataset.
+
+    args:
+        mo: marimo UI and display functions.
+        report_rows: Chapter 4 rows; the section follows the same dataset gate as the charts.
+        report_text: Description loader for the chapter 4 dataset.
+    returns:
+        None.
+    """
+    mo.stop(report_rows is None)
+    mo.vstack([
+        mo.md("#### 4.1. Łańcuch selekcji"),
+        report_text("selection_chain", "kolejne etapy od wpływu sprawy do sądu do rekordu w zbiorze, z podziałem na selekcję "
+                    "wprowadzoną przez sądy i SAOS oraz przez filtry zastosowane w pracy."),
+    ])
+    return
+
+
+@app.cell
+def _(bar_chart, mo, pl, plain_table, report_rows, report_text):
     """Show the distribution of judgments across court levels with its description.
 
     args:
+        plain_table: Plain HTML table renderer.
         bar_chart: Horizontal category chart.
         mo: marimo UI and display functions.
         pl: Polars query API.
@@ -733,20 +802,21 @@ def _(bar_chart, mo, pl, report_rows, report_text):
                .with_columns(pl.col("court_type").replace_strict(_levels, default=pl.col("court_type")).alias("szczebel"))
                .sort("wyroki", descending=True).select("szczebel", "wyroki"))
     mo.vstack([
-        mo.md("#### 4.1. Szczebel sądu\nNajedź na słupek, aby zobaczyć liczbę i udział wyroków. "
+        mo.md("#### 4.2. Szczebel sądu\nWykres przedstawia liczbę wyroków w zbiorze według szczebla sądu, który je wydał. "
               "Szczebel sądu nie jest tożsamy z instancją: sąd okręgowy orzeka w I lub II instancji."),
         bar_chart("Szczebel sądu", _counts["szczebel"].to_list(), _counts["wyroki"].to_list()),
-        mo.accordion({"Tabela": mo.ui.table(_counts, selection=None)}),
+        mo.accordion({"Tabela": plain_table(_counts)}),
         report_text("court_level", "udział sądów rejonowych, okręgowych i apelacyjnych oraz co z niego wynika dla populacji wyroków."),
     ])
     return
 
 
 @app.cell
-def _(column_chart, mo, pl, report_rows, report_text):
+def _(column_chart, mo, pl, plain_table, report_rows, report_text):
     """Show the distribution of judgments over judgment years with its description.
 
     args:
+        plain_table: Plain HTML table renderer.
         column_chart: Chronological column chart.
         mo: marimo UI and display functions.
         pl: Polars query API.
@@ -759,47 +829,115 @@ def _(column_chart, mo, pl, report_rows, report_text):
     _years = (pl.DataFrame({"year": range(_years["year"].min(), _years["year"].max() + 1)}, schema={"year": pl.Int32})
               .join(_years, on="year", how="left").fill_null(0))
     mo.vstack([
-        mo.md("#### 4.2. Rok wydania wyroku"),
+        mo.md("#### 4.3. Rok wydania wyroku"),
         column_chart("Rok wydania wyroku", _years["year"].to_list(), _years["wyroki"].to_list()),
-        mo.accordion({"Tabela": mo.ui.table(_years.rename({"year": "rok"}), selection=None)}),
+        mo.accordion({"Tabela": plain_table(_years.rename({"year": "rok"}))}),
         report_text("judgment_year", "w jakich latach skupiają się wyroki i czy rozkład w czasie może wpływać na wnioski."),
     ])
     return
 
 
 @app.cell
-def _(bar_chart, format_count, mo, report_rows, report_text):
+def _(mo, os, project_root):
+    """Define a cached conversion of locative court seats to nominative city names from the GUGiK register.
+
+    args:
+        mo: marimo cache decorator.
+        os: Environment lookup for the locality snapshot directory.
+        project_root: Repository root for the default snapshot directory.
+    returns:
+        Locative-to-nominative name converter.
+    """
+    @mo.cache
+    def nominative_cities(locatives):
+        """Find the nominative name of each court seat, preferring the most populous town among namesakes.
+
+        args:
+            locatives: Tuple of seat names in the locative case, e.g. ("Warszawie", "Pile").
+        returns:
+            Mapping from each locative name to its nominative name; unmatched names stay unchanged.
+        """
+        import re
+
+        import morfeusz2
+
+        from saos_dataset.storage.localities import load_localities
+
+        # The processing pipeline keeps the GUGiK snapshot here; a missing snapshot is downloaded once.
+        rows, _ = load_localities(os.getenv("LOCALITIES_PATH") or project_root / "tmp" / "gugik")
+        morphology = morfeusz2.Morfeusz()
+        lemma_cache = {}
+
+        def lemmas(token):
+            """Return a token with all its Morfeusz base forms, case-folded.
+
+            args:
+                token: One word of a place name.
+            returns:
+                Set of the token and its base forms.
+            """
+            if token not in lemma_cache:
+                lemma_cache[token] = {token.casefold()} | {
+                    analysis[2][1].split(":")[0].casefold() for analysis in morphology.analyse(token)}
+            return lemma_cache[token]
+
+        tokens = lambda name: re.split(r"[\s-]+", name.strip())
+        names = {}
+        for locative in locatives:
+            words = [lemmas(word) for word in tokens(locative)]
+            # Compare base forms on both sides, so adjectives (Suchej → Sucha) and hyphenated names match too.
+            candidates = [row for row in rows if len(tokens(row["NAZWA"])) == len(words)
+                          and all(lemmas(part) & options for part, options in zip(tokens(row["NAZWA"]), words))]
+            if not candidates:
+                # Renamed seats such as Stargard Szczeciński → Stargard keep only their first word.
+                candidates = [row for row in rows if len(tokens(row["NAZWA"])) == 1 and row["RODZAJ"] == "miasto"
+                              and lemmas(row["NAZWA"]) & words[0]]
+            # Court seats are towns, so a town wins over villages of the same name and the largest town wins over others.
+            best = max(candidates, key=lambda row: (row["RODZAJ"] == "miasto", row["LICZBAMIESZKANCOW"] or 0), default=None)
+            names[locative] = best["NAZWA"] if best else locative
+        return names
+
+    return (nominative_cities,)
+
+
+@app.cell
+def _(bar_chart, format_count, mo, nominative_cities, pl, plain_table, report_rows, report_text):
     """Show the cities of the courts that issued the judgments with their description.
 
     args:
         bar_chart: Horizontal category chart.
         format_count: Polish integer formatter.
         mo: marimo UI and display functions.
+        nominative_cities: Locative-to-nominative seat name converter.
+        pl: Polars expressions.
+        plain_table: Plain HTML table renderer.
         report_rows: Report rows of the selected dataset.
         report_text: Description loader for the applied dataset.
     returns:
         None.
     """
     _top = 15
-    _cities = report_rows.group_by("court_city").len("wyroki").sort("wyroki", "court_city", descending=[True, False])
+    _seats = report_rows["court_city"].str.replace(r"^we? ", "")
+    _names = nominative_cities(tuple(sorted(_seats.drop_nulls().unique().to_list())))
+    _cities = (pl.DataFrame({"miasto": _seats.replace(_names)}).group_by("miasto").len("wyroki")
+               .sort("wyroki", "miasto", descending=[True, False]))
     # The remainder is reported as text so that one aggregate bar does not compress the city scale.
     _other = (f"Pozostałe {_cities.height - _top} miejscowości: "
               f"{format_count(int(_cities['wyroki'].slice(_top).sum()))} wyroków (pełna lista w tabeli)."
               if _cities.height > _top else "")
     mo.vstack([
-        mo.md("#### 4.3. Miejscowość sądu\nNazwy miejscowości podano w miejscowniku, tak jak w nazwie sądu (np. „w Warszawie”)."),
-        bar_chart(f"Miejscowość sądu (top {_top})", _cities["court_city"].head(_top).to_list(),
+        mo.md("#### 4.4. Miejscowość sądu"),
+        bar_chart(f"Miejscowość sądu (top {_top})", _cities["miasto"].head(_top).to_list(),
                   _cities["wyroki"].head(_top).to_list(), total=report_rows.height),
         mo.md(_other),
-        mo.accordion({"Tabela": mo.ui.table(_cities.rename({"court_city": "miejscowość (z nazwy sądu)"}),
-                                            selection=None)}),
+        mo.accordion({"Tabela": plain_table(_cities.rename({"miasto": "miejscowość sądu"}))}),
         report_text("court_city", "czy wyroki pochodzą równomiernie z całego kraju, czy dominują wybrane ośrodki."),
     ])
     return
 
 
 @app.cell
-def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_text):
+def _(format_count, has_targets, mo, percentage_chart, pl, plain_table, report_rows, report_text):
     """Show how many judgments keep a target amount and why the others lost it.
 
     args:
@@ -808,6 +946,7 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
         mo: marimo UI and display functions.
         percentage_chart: Presence/absence donut chart.
         pl: Polars query API.
+        plain_table: Plain HTML table renderer.
         report_rows: Report rows of the selected dataset.
         report_text: Description loader for the applied dataset.
     returns:
@@ -832,20 +971,17 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
                      .sort("wyroki", descending=True)
                      .select(pl.col("target_status").replace(_reasons).alias("powód braku kwoty"), "wyroki"))
         _output = mo.vstack([
-            mo.md(f"#### 4.4. Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
+            mo.md(f"#### 4.5. Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
                   f"ustalono dla **{format_count(_with_target)}** z nich."),
-            mo.md("**Pokrycie kwot.** Dwa pierwsze wykresy liczone są ze wszystkich wyroków zbioru, "
-                  "trzeci z wyroków z ustaloną kwotą."),
             mo.hstack([
                 percentage_chart("Znaleziony fragment z kwotą", int(report_rows["target_matched"].sum()), _total),
                 percentage_chart("Ustalona kwota łączna", _with_target, _total),
                 percentage_chart("Kwota dodatnia wśród ustalonych", int((report_rows["target"] > 0).sum()),
                                  _with_target, present_label="Powyżej 0 zł", absent_label="0 zł"),
             ], widths="equal", wrap=False),
-            mo.md("Fragment z kwotą to zdanie dopasowane do wzorców zasądzenia albo oddalenia powództwa w całości. "
-                  "Fragment nie zawsze daje kwotę łączną, np. gdy kwota przypada na osobę, a liczby uprawnionych nie podano."),
+            mo.md("Fragment z kwotą to zdanie dopasowane do wzorców zasądzenia albo oddalenia powództwa w całości."),
             mo.md("**Dlaczego kwoty nie ustalono**"),
-            mo.ui.table(_statuses, selection=None),
+            plain_table(_statuses),
             report_text("target_retention", "jaka część wyroków zachowuje kwotę po jej wyszukaniu i jakie są główne przyczyny ubytku."),
         ])
     _output
@@ -853,10 +989,74 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
 
 
 @app.cell
-def _(accuracy_chart, has_targets, mo, pl, report_text):
+def _(colors, format_count, has_targets, line_chart, mo, pl, plain_table, report_rows, report_text):
+    """Compare median awarded amounts over judgment years in nominal terms and in constant prices.
+
+    args:
+        plain_table: Plain HTML table renderer.
+        colors: Categorical series colours.
+        format_count: Polish integer formatter.
+        has_targets: Whether the dataset contains target search results.
+        line_chart: Line chart renderer.
+        mo: marimo UI, display functions and notebook directory.
+        pl: Polars query API.
+        report_rows: Report rows of the selected dataset.
+        report_text: Description loader for the chapter 4 dataset.
+    returns:
+        None.
+    """
+    mo.stop(not has_targets)
+    # GUS annual CPI, previous year = 100, from stat.gov.pl ("Roczne wskaźniki cen towarów i usług konsumpcyjnych od 1950 r.").
+    _cpi = dict(pl.read_csv(mo.notebook_dir() / "assets" / "cpi_gus_annual.csv").iter_rows())
+    _base = max(_cpi)
+
+    def _to_base_prices(year):
+        """Return the factor converting amounts of a year to prices of the latest published CPI year.
+
+        args:
+            year: Judgment year.
+        returns:
+            Multiplier, or None when the year is outside the published index range.
+        """
+        if year not in _cpi or year > _base:
+            return None
+        factor = 1.0
+        for _later in range(year + 1, _base + 1):
+            factor *= _cpi[_later] / 100
+        return factor
+
+    # shortcut: years with fewer than 30 positive amounts are skipped as unstable medians; lower it if more years matter.
+    _years = (report_rows.filter(pl.col("target") > 0).group_by("year")
+              .agg(pl.len().alias("kwoty"), pl.col("target").median().alias("mediana"))
+              .filter(pl.col("kwoty") >= 30).sort("year"))
+    _nominal = _years["mediana"].to_list()
+    _real = [None if _to_base_prices(_year) is None else _median * _to_base_prices(_year)
+             for _year, _median in zip(_years["year"], _nominal)]
+    _money = lambda value: f"{format_count(round(value))} zł"
+    _table = pl.DataFrame({
+        "rok": _years["year"], "kwoty dodatnie": _years["kwoty"],
+        "mediana nominalna (zł)": [round(_value) for _value in _nominal],
+        f"mediana w cenach z {_base} r. (zł)": [None if _value is None else round(_value) for _value in _real],
+    })
+    mo.vstack([
+        mo.md("#### 4.6. Kwoty w czasie"),
+        line_chart("Mediana ustalonej kwoty dodatniej według roku wyroku", _years["year"].to_list(), [
+            ("nominalnie", colors["blue"], _nominal),
+            (f"w cenach z {_base} r. (wskaźnik CPI, GUS)", colors["orange"], _real),
+        ], _money),
+        mo.accordion({"Tabela": plain_table(_table)}),
+        report_text("amounts_over_time", "jak zmieniają się kwoty w czasie nominalnie i po przeliczeniu na ceny stałe "
+                    "oraz co z tego wynika dla modelu."),
+    ])
+    return
+
+
+@app.cell
+def _(accuracy_chart, has_targets, mo, pl, plain_table, report_text):
     """Summarise the saved target-quality review from the report assets once a dataset is applied.
 
     args:
+        plain_table: Plain HTML table renderer.
         accuracy_chart: Share-with-interval renderer.
         has_targets: Whether the applied dataset contains target search results; absent until a dataset is applied.
         mo: marimo UI, display functions and notebook directory.
@@ -866,7 +1066,7 @@ def _(accuracy_chart, has_targets, mo, pl, report_text):
         None.
     """
     mo.stop(not has_targets, mo.vstack([
-        mo.md("#### 4.5. Jakość ustalonej kwoty"),
+        mo.md("#### 4.7. Jakość ustalonej kwoty"),
         mo.callout(mo.md("Ocena jakości dotyczy zbioru **find_targets**; wybrany zbiór nie ma jeszcze wyszukanych kwot."),
                    kind="info"),
     ]))
@@ -890,14 +1090,34 @@ def _(accuracy_chart, has_targets, mo, pl, report_text):
     )
     _correct = int((_random["verdict"] == "correct").sum())
     mo.vstack([
-        mo.md("#### 4.5. Jakość ustalonej kwoty"),
+        mo.md("#### 4.7. Jakość ustalonej kwoty"),
         report_text("target_quality_intro", "skąd pochodzi ocena (plik `assets/target_quality_review.csv`), "
                     "jak ją przeprowadzono i jaki jest ogólny wynik."),
-        accuracy_chart("Odsetek poprawnych kwot w losowej próbie (wąsy: 95% przedział ufności)",
+        accuracy_chart("Odsetek poprawnych kwot w losowej próbie (słupki błędu: 95-procentowy przedział ufności Wilsona)",
                        [*[(part, correct, total) for part, total, correct in _parts.iter_rows()],
                         ("razem", _correct, _random.height)]),
-        mo.ui.table(_table, selection=None, page_size=20,
-                    wrapped_columns=["fragment wskazujący kwotę", "uwagi"]),
+        mo.accordion({"Ocenione kwoty": plain_table(_table)}),
+    ])
+    return
+
+
+@app.cell
+def _(mo, report_rows, report_text):
+    """Close chapter 4 with coverage against court statistics and the population statement.
+
+    args:
+        mo: marimo UI and display functions.
+        report_rows: Chapter 4 rows; the section follows the same dataset gate as the charts.
+        report_text: Description loader for the chapter 4 dataset.
+    returns:
+        None.
+    """
+    mo.stop(report_rows is None)
+    mo.vstack([
+        mo.md("#### 4.8. Pokrycie względem statystyk sądowych"),
+        report_text("coverage", "jaką część populacji docelowej obejmuje zbiór, a jeśli nie da się tego policzyć, czego nie można ustalić i dlaczego."),
+        mo.md("#### 4.9. Populacja, której dotyczą wnioski"),
+        report_text("population_statement", "jedno zdanie o tym, jakiej populacji dotyczą wnioski."),
     ])
     return
 
@@ -1317,7 +1537,52 @@ def _(escape, format_count, math, mo):
                              f'cy="{top + size - scale(correct):.1f}" r="5" fill="{color}" fill-opacity="0.85"/></g>')
         return figure(title, left + size + 20, top + size + 48, "".join(parts), [(name, color) for name, color, _ in series])
 
-    return accuracy_chart, amount_scatter, colors, grouped_bar_chart, stacked_bar_chart
+    def line_chart(title, labels, series, value_label):
+        """Compare series over ordered periods with 2px lines, point markers and a hover tooltip per point.
+
+        args:
+            title: Chart heading.
+            labels: Period labels in chronological order.
+            series: (name, colour, values) triples aligned to labels; a None value leaves a gap.
+            value_label: Formatter for axis and tooltip values.
+        returns:
+            SVG figure with a legend and a horizontal value grid.
+        """
+        values = [value for _, _, points in series for value in points if value is not None]
+        peak = max(values, default=0) or 1
+        # Round the axis maximum up to a half-step of its order of magnitude so grid labels stay round.
+        half_step = 10 ** math.floor(math.log10(peak)) / 2
+        peak = math.ceil(peak / half_step) * half_step
+        left, top, plot_width, plot_height = 90, 10, 560, 220
+        step = plot_width / max(len(labels) - 1, 1)
+        x = lambda index: left + index * step
+        y = lambda value: top + plot_height * (1 - value / peak)
+        parts = []
+        for fraction in (0, 0.25, 0.5, 0.75, 1):
+            parts.append(f'<line x1="{left}" x2="{left + plot_width}" y1="{y(peak * fraction):.1f}" y2="{y(peak * fraction):.1f}" '
+                         f'stroke="currentColor" opacity="{0.3 if fraction == 0 else 0.12}"/>'
+                         f'<text x="{left - 8}" y="{y(peak * fraction) + 4:.1f}" text-anchor="end" fill="currentColor" '
+                         f'opacity="0.7" font-size="12">{escape(value_label(peak * fraction))}</text>')
+        for index, label in enumerate(labels):
+            parts.append(f'<text x="{x(index):.1f}" y="{top + plot_height + 20}" text-anchor="middle" fill="currentColor" '
+                         f'opacity="0.7" font-size="12">{escape(str(label))}</text>')
+        for name, color, points in series:
+            segments, current = [], []
+            for index, value in enumerate(points):
+                if value is None:
+                    segments, current = segments + [current] if current else segments, []
+                else:
+                    current.append(f"{x(index):.1f},{y(value):.1f}")
+            for segment in segments + ([current] if current else []):
+                parts.append(f'<polyline points="{" ".join(segment)}" fill="none" stroke="{color}" stroke-width="2"/>')
+            for index, value in enumerate(points):
+                if value is not None:
+                    parts.append(f'<g><title>{escape(f"{labels[index]} – {name}: {value_label(value)}")}</title>'
+                                 f'<circle cx="{x(index):.1f}" cy="{y(value):.1f}" r="4" fill="{color}"/></g>')
+        return figure(title, left + plot_width + 20, top + plot_height + 30, "".join(parts),
+                      [(name, color) for name, color, _ in series])
+
+    return accuracy_chart, amount_scatter, colors, grouped_bar_chart, line_chart, stacked_bar_chart
 
 
 @app.cell
@@ -1430,10 +1695,11 @@ def _(mo):
 
 
 @app.cell
-def _(basal_rows, basal_text, colors, mo, pl, stacked_bar_chart, text_fields):
+def _(basal_rows, basal_text, colors, mo, pl, plain_table, stacked_bar_chart, text_fields):
     """Show the record flow of the Basal dataset and why each text feature is missing.
 
     args:
+        plain_table: Plain HTML table renderer.
         basal_rows: Basal judgment rows.
         basal_text: Description loader for the default Basal dataset.
         colors: Categorical series colours.
@@ -1452,7 +1718,7 @@ def _(basal_rows, basal_text, colors, mo, pl, stacked_bar_chart, text_fields):
         "krok": ["Wyroki w wybranym zbiorze", "Basal wskazał fragment o szkodzie",
                  "Opis szkody przyjęty po kontroli", "Dopuszczone do zbioru analitycznego"],
         "liczba wyroków": [_total, _candidates, _accepted, _eligible],
-        "odpadło": ["", *(str(_count) for _count in (_total - _candidates, _candidates - _accepted, _accepted - _eligible))],
+        "odpadło": [None, _total - _candidates, _candidates - _accepted, _accepted - _eligible],
         "powód": ["", "w ustaleniach faktycznych nie znaleziono fragmentu o szkodzie",
                   "fragment odrzucony przez kontrolę faktów, trafności, kwot lub wycieku",
                   "brak ustalonej kwoty lub inny warunek dopuszczenia"],
@@ -1472,12 +1738,11 @@ def _(basal_rows, basal_text, colors, mo, pl, stacked_bar_chart, text_fields):
     mo.vstack([
         basal_text("5_intro", "skąd pochodzi zbiór z cechami z modelu Basal i jak przebiegało jego przetwarzanie."),
         mo.md("#### 5.1. Przepływ rekordów\nOpis szkody jest warunkiem dopuszczenia wyroku do zbioru analitycznego."),
-        mo.ui.table(_flow, selection=None, pagination=False, show_data_types=False, wrapped_columns=["powód"]),
+        plain_table(_flow),
         basal_text("5_record_flow", "ile wyroków odpada na każdym kroku i dlaczego."),
         mo.md("#### 5.2. Ekstrakcja cech tekstowych"),
         stacked_bar_chart("Wynik ekstrakcji cech tekstowych modelem Basal", _outcomes, _categories),
-        mo.accordion({"Szczegółowe przyczyny": mo.ui.table(_reason_table, selection=None, pagination=False,
-                                                           show_data_types=False)}),
+        mo.accordion({"Szczegółowe przyczyny": plain_table(_reason_table)}),
         basal_text("5_feature_outcomes", "jak często Basal przyjmuje, odrzuca i nie znajduje każdej cechy oraz z jakich powodów."),
     ])
     return
@@ -1659,10 +1924,11 @@ def _(mo):
 
 
 @app.cell
-def _(accuracy_chart, basal_rows, colors, mo, pl, reviewed_rows, reviewed_text, stacked_bar_chart, text_fields):
+def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, reviewed_text, stacked_bar_chart, text_fields):
     """Compare Basal and reviewed quotes, amount correctness across groups and the checks of saved evidence.
 
     args:
+        plain_table: Plain HTML table renderer.
         accuracy_chart: Share-with-interval renderer.
         basal_rows: Basal judgment rows.
         colors: Categorical series colours.
@@ -1743,14 +2009,14 @@ def _(accuracy_chart, basal_rows, colors, mo, pl, reviewed_rows, reviewed_text, 
     mo.vstack([
         reviewed_text("7_intro", "definicje zmiennych, sposób ich odczytu i części wyroku, z których pochodzą."),
         mo.md("#### 7.1. Poprawność kwot"),
-        accuracy_chart("Odsetek poprawnych kwot według grupy wyroków (wąsy: 95% przedział ufności)", _accuracy)
+        accuracy_chart("Odsetek poprawnych kwot według grupy wyroków (słupki błędu: 95-procentowy przedział ufności Wilsona)", _accuracy)
         if _accuracy else mo.md("*Ocena ręczna kwot nie obejmuje wyroków z wybranego zbioru.*"),
         reviewed_text("7_amount_accuracy", "w których grupach wyroków odczyt kwoty jest najmniej trafny."),
         mo.md("#### 7.2. Cechy tekstowe: Basal a recenzja"),
         stacked_bar_chart("Cechy tekstowe: Basal a recenzja modelem językowym", _rows, _agreement),
         reviewed_text("7_review_agreement", "na ile recenzja potwierdza, zmienia lub uzupełnia cytaty wskazane przez Basal."),
         mo.md("#### 7.3. Kontrole cytatów i części wyroku"),
-        mo.ui.table(_check_table, selection=None, pagination=False, show_data_types=False),
+        plain_table(_check_table),
         reviewed_text("7_quote_checks", "co potwierdzają kontrole cytatów i czego jeszcze nie sprawdzono."),
     ])
     return
@@ -1814,10 +2080,11 @@ def _(amount_scatter, colors, mo, pl, reviewed_rows, reviewed_text):
 
 
 @app.cell
-def _(mo, open_dataset, overview_queries, pl, report_dataset):
+def _(mo, open_dataset, overview_queries, pl, plain_table, report_dataset):
     """Run the overview of the chapter 4 dataset.
 
     args:
+        plain_table: Plain HTML table renderer.
         mo: marimo UI and display functions.
         open_dataset: Local or S3 file validator and lazy scanner.
         overview_queries: Lazy overview query builder.
@@ -1881,10 +2148,10 @@ def _(mo, open_dataset, overview_queries, pl, report_dataset):
         mo.md("## Aneks. Przeglądarka wyroków\n### Przegląd wyroków zbioru do rozdziału 4"),
         mo.Html("<div class='dataset-path' style='min-width:0;max-width:100%'>"
                 + mo.plain_text(str(path)).text + "</div>"),
-        mo.ui.table(counts.rename({
+        plain_table(counts.rename({
             "judgments": "wyroki", "missing_targets": "bez kwoty", "zero_targets": "kwota 0 zł",
             "matched_targets": "znaleziony fragment", "amounts_present": "kwota ustalona",
-        }), selection=None),
+        })),
         mo.md(f"**Pierwsze {sample.height} wyroków w kolejności z pliku.**"),
         mo.md("Pozostałe wyroki otworzysz przyciskami **Poprzedni wyrok** i **Następny wyrok** albo przez ID poniżej."),
         mo.md("Widoczne są wszystkie zapisane kolumny; komórki z tekstem i JSON pokazują pierwsze 100 znaków. "

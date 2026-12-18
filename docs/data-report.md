@@ -22,6 +22,7 @@ All paths are relative to `s3://saos-compensation-bucket-549048581262-eu-north-1
 | Dataset | Stage | Rows | Used in |
 |---|---|---|---|
 | `find_targets_step/output/e29389d6-3006-42d7-a45a-d0ae3ea0f09a/69d341ab/2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19.parquet` | find_targets | 42 816 | Default for the first dropdown. Chapter 4: court level, judgment year, court city, target coverage. Chapter 4 is hidden for any other dataset. |
+| `data_report/assets/cpi_gus_annual.csv` | GUS annual CPI, previous year = 100, 1999–2025 | 27 | Chapter 4.6: amounts in constant prices. Source: stat.gov.pl, „Roczne wskaźniki cen towarów i usług konsumpcyjnych od 1950 r.” (CSV downloaded 2026-12-18). |
 | `data_report/assets/target_quality_review.csv` | manual review | 100 | Chapter 4 target quality: random positive targets of the find_targets dataset above. |
 | `extract_features_step/output/target_quality_review_100_corrected/2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet` | extract_features, Basal + LLM correction | 100 | Default for the third dropdown: the second part of chapter 6 onwards. |
 | `extract_features_step/output/target_quality_review_100/2026-12-18_15-12-18Z_local_extract_features_2012-10-25_to_2025-07-01.parquet` | extract_features, Basal only | 100 | Default for the second dropdown: chapter 5 and the first part of chapter 6. |
@@ -32,7 +33,7 @@ Each description is a Markdown file `data_report/txt/<default dataset file name 
 
 | Part | Folder (default dataset) | Topics |
 |---|---|---|
-| Chapter 4 | `2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19` | `court_level`, `judgment_year`, `court_city`, `target_retention`, `target_quality_intro` |
+| Chapter 4 | `2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19` | `selection_chain`, `court_level`, `judgment_year`, `court_city`, `target_retention`, `amounts_over_time`, `target_quality_intro`, `coverage`, `population_statement` |
 | Chapter 5, first part of 6 | `2026-12-18_15-12-18Z_local_extract_features_2012-10-25_to_2025-07-01` | `5_intro`, `5_record_flow`, `5_feature_outcomes`, `6_intro`, `6_target_amounts`, `6_features_per_judgment` |
 | Rest of 6, chapters 7–8 | `2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01` | `6_review_intro`, `6_review_completeness`, `6_review_by_court`, `7_intro`, `7_amount_accuracy`, `7_review_agreement`, `7_quote_checks`, `8_intro`, `8_amount_errors`, `8_inappropriate_uses` |
 

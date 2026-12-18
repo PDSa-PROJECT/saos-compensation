@@ -222,3 +222,71 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-18: Added named Markdown description placeholders above and below the chapter 5–8 charts of data_report_nb.py (topics 5_intro … 8_inappropriate_uses), stored per default dataset under data_report/txt/<dataset stem>/. Charts render for any compatible dataset, while texts and placeholders appear only for the default dataset of their part; the chapter 4 loader follows the same rule. Default dataset file names are defined once in default_files. docs/data-report.md lists folders and topics. Verified marimo check --strict, ruff F checks and in the browser: all 16 placeholders for the defaults, and the chapter 5–6a placeholders disappear (charts stay) when another dataset is selected. No description files were written.
 
 - 2026-12-18: Unified the data_report_nb.py hierarchy: parts as h2 (Część I/II, Aneks. Przeglądarka wyroków), numbered chapters as h3, decimal-numbered subsections as h4 (3.1–8.1) and h5 for 3.2.1–3.2.2; chart titles became small captions instead of headings; the directory, metadata and three dataset dropdowns sit in neutral panels with short labels; a page-wide style sets a distinct size/weight per heading level. Prose, texts and charts are unchanged. Verified marimo check --strict, ruff F checks and the rendered page in the browser.
+
+- 2026-12-18: Merged selected content of Magda's data_report_full.ipynb into chapters 1–4 of data_report_nb.py, adapted to our descriptive framing and pipeline: target versus studied population with the note that nominal targets change over time (ch. 1); results that would undermine the answer, a conditional answer after modifications, and threats with checks including leakage through reasoning written to justify the decision (ch. 2); search endpoint, query parameters, collection step and script, with dates referred to the metadata panel, plus unit relations (ch. 3); new subsections 4.1 selection chain, 4.7 coverage against court statistics and 4.8 population statement, stored as selection_chain.md, coverage.md and population_statement.md in the 2026-12-12 find_targets txt folder, with the chart subsections renumbered 4.2–4.6. No hand-entered dataset counts. Chapters 5–8 content, the data dictionary (annex A) and the work-division table (annex B) remain to be added. Verified marimo check --strict, ruff F checks and the rendered order in the browser.
+
+- 2026-12-18: Renamed data_report_nb.py subsection 4.8 to "Populacja, której dotyczą wnioski"; its text file remains population_statement.md.
+
+- 2026-12-18: Added a 'Kolejny etap' paragraph to chapter 2 of data_report_nb.py announcing the article's regression stage (grouped split, preprocessing fitted on training data, median baselines overall and by court level/year, MAE/RMSE on the test set with subgroup breakdowns, two-stage handling of 0 zł), adapted from Magda's plan. Verified marimo check --strict.
+
+- 2026-12-18: Added two sentences to chapter 1 of data_report_nb.py on a prediction pipeline that lets users describe the circumstances of a new case (the features) and obtain an estimate.
+
+- 2026-12-18: Rephrased the remaining first-person wording in data_report_nb.py and the chapter 4 texts impersonally (W pracy sprawdza się…, Nie da się ustalić…, Nie wiadomo…, filtry zastosowane w pracy).
+
+- 2026-12-18: In chapter 1 of data_report_nb.py removed 'a nie trafności prognoz' and added a sentence introducing the four question components before the unit/population/quantity/comparison list.
+
+- 2026-12-18: Removed the sentence on SAOS not being a random sample from the studied-population bullet in chapter 1 of data_report_nb.py.
+
+- 2026-12-18: Rewrote the raw/processed data bullets at the start of chapter 2 of data_report_nb.py as a two-stage prose paragraph.
+
+- 2026-12-18: Chapter 2 criterion of data_report_nb.py now accepts automatic reading that is consistent with manual reading or correctable in a further automated step.
+
+- 2026-12-18: Removed the conditional-answer sentence from chapter 2 of data_report_nb.py (now covered by the criterion).
+
+- 2026-12-18: Added subsection 4.6 'Kwoty w czasie' to data_report_nb.py: median positive target per judgment year (years with at least 30 amounts) for the chapter 4 dataset, nominal and in constant prices of the latest published CPI year (2025), using GUS annual CPI 1999–2025 saved as data_report/assets/cpi_gus_annual.csv; 2026 has no published index and is shown nominally only. Added a line chart helper with rounded axis ticks, renumbered later chapter 4 subsections to 4.7–4.9, referenced 4.3/4.6 from the chapter 2 time-drift threat, and removed the 'Pozostałe przyczyny…' sentence from target_retention.md. Verified marimo check --strict, ruff F checks and the chart in the browser.
+
+- 2026-12-18: The chapter 2 publication-selection threat in data_report_nb.py no longer promises a comparison with court statistics; its check now refers to the court-level and year structure (4.2, 4.3).
+
+- 2026-12-18: Shortened the chapter 2 next-stage paragraph of data_report_nb.py: removed its 'Kolejny etap' lead-in, the subgroup-metrics clause and the two-stage zero-amount sentence.
+
+- 2026-12-18: Replaced the technical endpoint/parameter paragraph in chapter 3.1 of data_report_nb.py with one sentence naming the collection notebook and pointing to the metadata panel.
+
+- 2026-12-18: Shortened the unit-relations example in chapter 3.1 of data_report_nb.py to the first- and second-instance case.
+
+- 2026-12-18: Chapter 3.1 of data_report_nb.py now points to the acquisition diagram below and to chapter 4 for the distributions.
+
+- 2026-12-18: Reworded the unit-relations sentences in chapter 3.1 of data_report_nb.py as requested.
+
+- 2026-12-18: Chapter 3.1 of data_report_nb.py now only points to the acquisition diagram ('Przebieg pobierania danych pokazuje schemat poniżej.').
+
+- 2026-12-18: Chapter 3.2 of data_report_nb.py now justifies separate amount and feature reading by separate accuracy assessment of each stage.
+
+- 2026-12-18: Renamed the interval marks in both accuracy chart titles of data_report_nb.py from wąsy to poziome odcinki (95-procentowy przedział ufności).
+
+- 2026-12-18: Accuracy chart titles in data_report_nb.py now use the standard term słupki błędu with the 95-procentowy przedział ufności Wilsona.
+
+- 2026-12-18: Chapter 3.2.2 of data_report_nb.py now says the model scores each review criterion and fragments below the threshold are rejected, instead of listing rejected fragment types.
+
+- 2026-12-18: The chapter 4 dataset metadata in data_report_nb.py is now a plain two-column HTML table without the empty filler column.
+
+- 2026-12-18: Replaced the hover instruction under 4.2 in data_report_nb.py with an impersonal description of the chart.
+
+- 2026-12-18: Simplified the appellate-court sentence in court_level.md.
+
+- 2026-12-18: Removed the incomplete-2026 sentence from judgment_year.md.
+
+- 2026-12-18: Removed the recent-years comparison sentence from judgment_year.md.
+
+- 2026-12-18: judgment_year.md now attributes the decline to reduced work on developing and feeding SAOS.
+
+- 2026-12-18: Removed the sentence on courts awarding higher amounts over time from judgment_year.md.
+
+- 2026-12-18: Added a plain_table helper to data_report_nb.py and used it for the 'Dlaczego kwoty nie ustalono' table in 4.5, removing the empty filler column.
+
+- 2026-12-18: All static tables in data_report_nb.py (chart tables, 4.6 amounts, 4.7 review sample now in an accordion, 5.1 flow, 5.2 reasons, 7.3 checks, explorer counts) use plain_table without the empty filler column; only the selectable explorer table stays interactive. Numbers are grouped from five digits so years stay intact.
+
+- 2026-12-18: Subsection 4.4 of data_report_nb.py now lists court cities in the nominative (e.g. Warszawa, Bielsko-Biała) using a cached GUGiK-register lookup with Morfeusz base forms, hyphen splitting and preference for the most populous town; all 233 seats of the 2026-12-12 dataset resolve (about 7 s once). Removed the locative note; judgment_year.md now links undervaluation to constant-price comparison and drops the separate-error sentence; court_city.md calls locality size a potential model feature.
+
+- 2026-12-18: Trimmed 4.4–4.5 texts: removed the forum sentence (court_city.md, seat sentence joined with a dash), the coverage-charts note and the per-person fragment sentence in data_report_nb.py, the zero-cluster and unknown-share sentences in target_retention.md (share of 0 zł now 'ok. 20%'), and added a closing sentence on linking judgments to cases and excluding 0 zł records for the regressor.
+
+- 2026-12-18: Removed 'Kwoty są nominalne, a' from the time-drift threat (chapter 2) and judgment_year.md.

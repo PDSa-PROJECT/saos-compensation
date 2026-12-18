@@ -1,0 +1,1 @@
+**Wnioski dotyczą wyroków polskich sądów powszechnych opublikowanych w SAOS, głównie z lat 2012–2026, w których rozstrzygano o zadośćuczynieniu i dało się ustalić kwotę świadczenia głównego (także 0 zł) oraz opis krzywdy, przy nadreprezentacji sądów okręgowych i apelacyjnych względem wszystkich spraw rozpoznawanych w Polsce.**
