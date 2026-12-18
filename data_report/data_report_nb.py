@@ -14,6 +14,7 @@ def _():
         Libraries and the existing judgment schema.
     """
     import json
+    import math
     import os
     from html import escape
     from datetime import datetime, timezone
@@ -25,7 +26,30 @@ def _():
 
     from saos_dataset.storage.parquet import HISTORICAL_SCHEMAS, SCHEMA, normalize_legacy_row
 
-    return HISTORICAL_SCHEMAS, Path, SCHEMA, datetime, escape, json, mo, normalize_legacy_row, os, pl, pq, timezone
+    return HISTORICAL_SCHEMAS, Path, SCHEMA, datetime, escape, json, math, mo, normalize_legacy_row, os, pl, pq, timezone
+
+
+@app.cell
+def _(mo):
+    """Set a clear heading scale: parts, numbered chapters, subsections and minor headings.
+
+    args:
+        mo: marimo HTML renderer.
+    returns:
+        Page-wide heading styles.
+    """
+    # marimo's theme renders h4 and h5 at body size, which hides the report hierarchy.
+    mo.Html("""
+    <style>
+    .markdown h1 { font-size: 2.1rem !important; }
+    .markdown h2 { font-size: 1.65rem !important; font-weight: 500 !important; margin-top: 2.6rem !important;
+                   padding-bottom: 0.35rem; border-bottom: 1px solid rgba(127, 127, 127, 0.35); }
+    .markdown h3 { font-size: 1.35rem !important; font-weight: 500 !important; margin-top: 2rem !important; }
+    .markdown h4 { font-size: 1.1rem !important; font-weight: 600 !important; margin-top: 1.4rem !important; }
+    .markdown h5 { font-size: 1rem !important; font-weight: 600 !important; font-style: italic; }
+    </style>
+    """)
+    return
 
 
 @app.cell
@@ -40,7 +64,7 @@ def _(mo):
     mo.md(r"""
 # Raport o danych i projekcie badania
 
-## Projekt badania
+## Część I. Projekt badania
 
 Celem projektu jest oszacowanie kwoty zadośćuczynienia na podstawie informacji o sprawie. Raport opisuje dane z SAOS oraz sposób odczytywania z wyroków kwoty i okoliczności zdarzenia.
 
@@ -69,7 +93,7 @@ Na tym etapie twierdzenie jest opisowe: dotyczy pokrycia i jakości danych, a ni
 Zbiór nada się do dalszej analizy, jeżeli informacje o sprawie będą w większości kompletne, odczyt automatyczny zgodny z ręcznym, a błędy nie skupią się w jednym szczeblu sądu ani okresie. Błędy skupione w jednej grupie zmieniałyby skład zbioru, a nie wyłącznie jego liczebność.
 Liczebności podano w tabelach pod wykresami, a przy ocenie poprawności kwoty także przedział ufności.
 
-## Dane
+## Część II. Dane
 """)
     return
 
@@ -88,19 +112,19 @@ def _(mo):
         mo.md(r"""
 ### 3. Źródło i pobranie
 
-#### Pobranie danych
+#### 3.1. Pobranie danych
 
 Źródłem orzeczeń jest SAOS. Przez API wyszukiwane są wyroki sądów powszechnych z zadanego przedziału dat, zawierające słowo „zadośćuczynienie” w dowolnej formie. To szeroki filtr: wyniki obejmują też wyroki, w których zadośćuczynienie pojawia się tylko marginalnie. Dla każdego wyniku pobierana jest pełna treść wyroku, a metadane sądów i wydziałów pochodzą z osobnego zasobu SAOS.
 
 Każdy wyrok jest osobnym rekordem, więc jedna sprawa może występować w zbiorze kilka razy, np. jako wyrok sądu pierwszej i drugiej instancji. Rozkład wyroków według szczebla sądu, roku i miejscowości przedstawiono niżej.
 """),
-        mo.image(_assets / "saos-pobranie.png", alt="Pobieranie wyroków i metadanych z API SAOS do surowych plików JSON", width=310),
+        mo.image(_assets / "saos-pobranie.png", alt="Pobieranie wyroków i metadanych z API SAOS do surowych plików JSON", width=403),
         mo.md(r"""
-#### Przetwarzanie danych
+#### 3.2. Przetwarzanie danych
 
 Z treści wyroków odczytuje się osobno kwotę i cechy sprawy. Rozdzielenie tych kroków ułatwia sprawdzenie, czy opis sprawy przekazywany modelowi regresji nie ujawnia zasądzonej kwoty.
 
-##### Ustalenie kwoty zadośćuczynienia
+##### 3.2.1. Ustalenie kwoty zadośćuczynienia
 
 Na listę kandydatów trafiają kwoty zapisane liczbowo w PLN, znalezione w zdaniach lub fragmentach zdań zawierających określone rdzenie słów, np. „zasądz”, „żąd” lub „wypłac”. Każdą z nich ocenia się osobno na podstawie krótkiego fragmentu tekstu wokół zapisu kwoty. Jedno zdanie może bowiem zawierać zarówno kwotę żądaną, jak i przyznaną.
 
@@ -114,7 +138,7 @@ Otoczenie kwoty i zdania wzorcowe zamienia się na wektory modelem `sentence-tra
 1. **Sprawdzenie innych ról.** Jeżeli podobieństwo do któregokolwiek wzorca tej grupy przekracza 0,85, kwoty nie uznaje się za zasądzoną.
 2. **Sprawdzenie zasądzenia.** Pozostałe fragmenty, które mogą dotyczyć bieżącego rozstrzygnięcia, porównywane są ze wzorcami zasądzenia. Do ustalenia kwoty wykorzystuje się dopasowania powyżej tego samego progu. Wartość odczytywana jest z oryginalnego tekstu wyroku. Konfiguracja wzorców i progu: `configs/dataset/processing/targets.yaml`.
 
-##### Wyznaczenie cech sprawy
+##### 3.2.2. Wyznaczenie cech sprawy
 
 Model językowy `Remek/basal-2.0-4.5B` (dalej: Basal) wyszukuje w ustaleniach faktycznych sądu fragmenty o przyczynie szkody, samej szkodzie lub krzywdzie oraz czynnościach, które stały się utrudnione albo niemożliwe. Gdy nagłówka ustaleń faktycznych nie da się rozpoznać, przeszukuje się uzasadnienie. Każdej cesze odpowiada osobne pytanie, a wartością cechy jest cytat ze wskazanych zdań wyroku.
 
@@ -122,7 +146,7 @@ W drugim kroku Basal ocenia, czy cytat opisuje fakty, odpowiada na pytanie o dan
 
 Rok wydania wyroku i szczebel sądu pochodzą z metadanych SAOS, a liczba uprawnionych z sentencji. Wielkość miejscowości sądu pochodzi z obecnych danych Głównego Urzędu Geodezji i Kartografii (GUGiK), a nie z roku wydania wyroku. Do zbioru analitycznego trafiają tylko wyroki z ustaloną kwotą i opisem szkody potwierdzonym w tekście.
 """),
-        mo.image(_assets / "saos-przeplyw-rekordow.png", alt="Przetwarzanie surowych rekordów JSON i ścieżki odrzucenia", width=310),
+        mo.image(_assets / "saos-przeplyw-rekordow.png", alt="Przetwarzanie surowych rekordów JSON i ścieżki odrzucenia", width=524),
     ])
     return
 
@@ -142,11 +166,73 @@ def _(mo):
     directory_form = mo.ui.text(value=initial_directory, label="Katalog ze zbiorami lub prefiks S3", full_width=True).form(
         submit_button_label="Przeglądaj / odśwież"
     )
-    mo.vstack([
-        mo.md("## Wybór zbioru danych\nWskaż lokalny katalog lub `s3://bucket/prefix`, kliknij **Przeglądaj / odśwież** i wybierz zbiór."),
+    # Controls sit in neutral panels so they are not read as report sections.
+    mo.callout(mo.vstack([
+        mo.md("**Źródło zbiorów danych**\n\nWskaż lokalny katalog lub `s3://bucket/prefix` i kliknij **Przeglądaj / odśwież**."),
         directory_form,
-    ])
+    ]), kind="neutral")
     return directory_form, initial_directory, project_root
+
+
+@app.cell
+def _(dataset_footer, json, mo, report_dataset):
+    """Show the selected artifact's recorded provenance before judgment tables.
+
+    args:
+        dataset_footer: Local or S3 Parquet metadata reader.
+        json: Saved footer metadata decoder.
+        mo: Notebook tables and expandable details.
+        report_dataset: Chapter 4 dataset dropdown.
+    returns:
+        Saved metadata dictionary for the selected dataset.
+    """
+    mo.stop(not report_dataset.value)
+    try:
+        _path = report_dataset.value
+        _footer = dataset_footer(_path)
+        dataset_metadata = json.loads((_footer.metadata or {}).get(b"saos.provenance", b"{}"))
+        if not isinstance(dataset_metadata, dict):
+            raise ValueError("Saved dataset metadata must be an object.")
+        _implementation = dataset_metadata.get("implementation") or {}
+        _settings = dataset_metadata.get("extraction_settings") or {}
+        _dates = dataset_metadata.get("judgment_date_range") or {}
+        _branch = _implementation.get("git_branch", "")
+        if "git_branch" in _implementation and _branch is None:
+            _branch = "Detached HEAD"
+        _details = []
+        if _implementation.get("docker_image_tag"):
+            _details.append({"Pole": "Obraz Docker", "Wartość": _implementation["docker_image_tag"]})
+        _details.extend({"Pole": _name, "Wartość": str(_value) if _value is not None else ""}
+                        for _name, _value in [
+                            ("Commit Git (SHA)", _implementation.get("git_commit_sha", "")),
+                            ("Gałąź", _branch),
+                             ("Plik zbioru", _path.rsplit("/", 1)[-1]),
+                            ("Utworzono", dataset_metadata.get("created_at", "")),
+                            ("Etap przetwarzania", dataset_metadata.get("stage", "")),
+                            ("Magazyn", dataset_metadata.get("storage_type", "")),
+                            ("Najwcześniejsza data wyroku", _dates.get("start_date", "")),
+                            ("Najpóźniejsza data wyroku", _dates.get("end_date", "")),
+                            ("Wiersze (cały zbiór)", _footer.num_rows),
+                            ("Kolumny", len(_footer.schema.names)),
+                            ("Wersja metadanych", dataset_metadata.get("metadata_version", "")),
+                            ("Wersja ekstraktora", _settings.get("version", "")),
+                            ("Model embeddingów", _settings.get("embedding", {}).get("model", "")),
+                            ("Model Basal", _settings.get("system_one", {}).get("model", "")),
+                        ])
+    except Exception as _error:
+        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
+    mo.callout(mo.vstack([
+        mo.md("**Metadane zbioru do rozdziału 4**"),
+        mo.ui.table(_details, selection=None, pagination=False, show_data_types=False,
+                    wrapped_columns=["Wartość"]),
+        mo.accordion({
+            "Parametry uruchomienia": mo.json(dataset_metadata.get("parameters") or {}),
+            "Wersje zbiorów wejściowych": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
+            "Konfiguracja ekstrakcji": mo.json(_settings),
+            "Wszystkie zapisane metadane": mo.json(dataset_metadata),
+        }),
+    ]), kind="neutral")
+    return (dataset_metadata,)
 
 
 @app.cell
@@ -299,8 +385,6 @@ def _(dataset_locations, describe_dataset, directory_form, initial_directory, mo
         Human-readable labels mapped to absolute dataset paths.
     """
     dataset_files = {}
-    mo.stop(directory_form.value is None and initial_directory.startswith("s3://"),
-            mo.md("Kliknij **Przeglądaj / odśwież**, aby wyświetlić zbiory pod prefiksem S3."))
     try:
         _location = (directory_form.value if directory_form.value is not None else initial_directory).strip()
         if not _location.strip():
@@ -322,107 +406,78 @@ def _(dataset_locations, describe_dataset, directory_form, initial_directory, mo
 
 
 @app.cell
-def _(dataset_files, mo):
-    """Present the local file and overview controls as one submitted form.
+def _(SCHEMA, dataset_files, dataset_footer, json, mo):
+    """Build dataset dropdowns with a preselected default and footer-only summaries.
 
     args:
+        SCHEMA: Current judgment schema required by the report queries.
         dataset_files: Readable labels and paths found under the chosen directory.
+        dataset_footer: Local or S3 Parquet metadata reader.
+        json: Provenance decoder.
         mo: marimo UI and display functions.
     returns:
-        Apply form for the overview.
+        Default dataset file names, dropdown builder and dataset summary renderer.
     """
-    overview = mo.ui.dictionary({
-        "path": mo.ui.dropdown(dataset_files, label="Zbiór danych (od najnowszego)", full_width=True),
-        "selection": mo.ui.dropdown(
-            {"Dowolny": "Any", "wybrany": "selected", "odfiltrowany": "filtered", "odrzucony": "rejected"},
-            value="Dowolny", label="Status selekcji"
-        ),
-        "eligibility": mo.ui.dropdown(
-            {"Dowolna": "Any", "Dopuszczony": "Eligible", "Niedopuszczony": "Ineligible", "Nieoceniony": "Not evaluated"},
-            value="Dowolna", label="Dopuszczenie do zbioru analitycznego"
-        ),
-        "amount": mo.ui.dropdown(
-            {"Dowolna": "Any", "Ustalona": "Found", "Nieustalona": "Not found", "Zero": "Zero", "Dodatnia": "Positive"},
-            value="Dowolna", label="Kwota (zł)"
-        ),
-        "target_match": mo.ui.dropdown(
-            {"Dowolny": "Any", "Znaleziony": "Found", "Nieznaleziony": "Not found"},
-            value="Dowolny", label="Fragment z kwotą (target_json)"
-        ),
-        "reason": mo.ui.text(label="Powód odrzucenia zawiera (wielkość liter ma znaczenie)"),
-        "page": mo.ui.number(start=1, step=1, value=1, label="Strona (przefiltrowane wiersze)"),
-        "page_size": mo.ui.number(start=1, step=1, value=50, label="Wierszy na stronę"),
-    }).form(submit_button_label="Zastosuj")
-    mo.vstack([
-        mo.md("""
-        Wybierz zapisany zbiór Parquet, ustaw filtry i kliknij **Zastosuj**.
-        Notatnik tylko odczytuje zapisane dane i nie uruchamia przetwarzania.
-        """),
-        overview,
-    ])
-    return (overview,)
+    # Report texts and default selections refer to these dataset versions.
+    default_files = {
+        "chapter_4": "2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19.parquet",
+        "basal": "2026-12-18_15-12-18Z_local_extract_features_2012-10-25_to_2025-07-01.parquet",
+        "reviewed": "2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet",
+    }
+
+    def dataset_dropdown(default_file, label):
+        """Offer every listed dataset, preselecting the one with the given file name when it is listed.
+
+        args:
+            default_file: File name of the dataset chosen by default.
+            label: Dropdown label.
+        returns:
+            Dropdown mapping readable labels to exact paths.
+        """
+        default = next((name for name, path in dataset_files.items() if path.endswith("/" + default_file)), None)
+        return mo.ui.dropdown(dataset_files, value=default, label=label, full_width=True)
+
+    def dataset_summary(location):
+        """Describe a chosen dataset from its footer without reading judgment rows.
+
+        args:
+            location: Exact path or S3 URI, or None when nothing is chosen.
+        returns:
+            Markdown line, or a callout for a missing or incompatible dataset.
+        """
+        if not location:
+            return mo.md("*Wybierz zbiór.*")
+        try:
+            footer = dataset_footer(location)
+            if not footer.schema.to_arrow_schema().equals(SCHEMA, check_metadata=False):
+                raise ValueError("Analiza wymaga zbioru w bieżącym schemacie Parquet.")
+            stage = json.loads((footer.metadata or {}).get(b"saos.provenance", b"{}")).get("stage", "nieznany")
+        except Exception as error:
+            return mo.callout(mo.plain_text(str(error)), kind="warn")
+        rows = f"{footer.num_rows:,}".replace(",", "\u00a0")
+        return mo.md(f"Wybrany zbiór: `{location.rsplit('/', 1)[-1]}` — etap **{stage}**, {rows} wierszy.")
+
+    return dataset_dropdown, dataset_summary, default_files
 
 
 @app.cell
-def _(dataset_footer, json, mo, overview):
-    """Show the selected artifact's recorded provenance before judgment tables.
+def _(dataset_dropdown, default_files, mo):
+    """Choose the dataset described by chapter 4: Marcin's find_targets output of 2026-12-12 by default.
 
     args:
-        dataset_footer: Local or S3 Parquet metadata reader.
-        json: Saved footer metadata decoder.
-        mo: Notebook tables and expandable details.
-        overview: Explicit dataset and filter submission.
+        dataset_dropdown: Dropdown builder with a preselected default.
+        default_files: Default dataset file names.
+        mo: marimo UI and display functions.
     returns:
-        Saved metadata dictionary for the selected dataset.
+        Chapter 4 dataset dropdown.
     """
-    mo.stop(overview.value is None or not overview.value["path"])
-    try:
-        _path = overview.value["path"]
-        _footer = dataset_footer(_path)
-        dataset_metadata = json.loads((_footer.metadata or {}).get(b"saos.provenance", b"{}"))
-        if not isinstance(dataset_metadata, dict):
-            raise ValueError("Saved dataset metadata must be an object.")
-        _implementation = dataset_metadata.get("implementation") or {}
-        _settings = dataset_metadata.get("extraction_settings") or {}
-        _dates = dataset_metadata.get("judgment_date_range") or {}
-        _branch = _implementation.get("git_branch", "")
-        if "git_branch" in _implementation and _branch is None:
-            _branch = "Detached HEAD"
-        _details = []
-        if _implementation.get("docker_image_tag"):
-            _details.append({"Pole": "Obraz Docker", "Wartość": _implementation["docker_image_tag"]})
-        _details.extend({"Pole": _name, "Wartość": str(_value) if _value is not None else ""}
-                        for _name, _value in [
-                            ("Commit Git (SHA)", _implementation.get("git_commit_sha", "")),
-                            ("Gałąź", _branch),
-                             ("Plik zbioru", _path.rsplit("/", 1)[-1]),
-                            ("Utworzono", dataset_metadata.get("created_at", "")),
-                            ("Etap przetwarzania", dataset_metadata.get("stage", "")),
-                            ("Magazyn", dataset_metadata.get("storage_type", "")),
-                            ("Najwcześniejsza data wyroku", _dates.get("start_date", "")),
-                            ("Najpóźniejsza data wyroku", _dates.get("end_date", "")),
-                            ("Wiersze (cały zbiór)", _footer.num_rows),
-                            ("Kolumny", len(_footer.schema.names)),
-                            ("Wersja metadanych", dataset_metadata.get("metadata_version", "")),
-                            ("Wersja ekstraktora", _settings.get("version", "")),
-                            ("Model embeddingów", _settings.get("embedding", {}).get("model", "")),
-                            ("Model Basal", _settings.get("system_one", {}).get("model", "")),
-                        ])
-    except Exception as _error:
-        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="danger"))
-    mo.vstack([
-        mo.md("## Metadane zbioru\nZapisane podczas tworzenia zbioru. Puste pola nie zostały zapisane; "
-              "nie są uzupełniane na podstawie bieżącej wersji kodu."),
-        mo.ui.table(_details, selection=None, pagination=False, show_data_types=False,
-                    wrapped_columns=["Wartość"]),
-        mo.accordion({
-            "Parametry uruchomienia": mo.json(dataset_metadata.get("parameters") or {}),
-            "Wersje zbiorów wejściowych": mo.json(dataset_metadata.get("upstream_artifact_ids") or {}),
-            "Konfiguracja ekstrakcji": mo.json(_settings),
-            "Wszystkie zapisane metadane": mo.json(dataset_metadata),
-        }),
-    ])
-    return (dataset_metadata,)
+    report_dataset = dataset_dropdown(default_files["chapter_4"],
+                                      "Zbiór (od najnowszego)")
+    mo.callout(mo.vstack([
+        mo.md("**Zbiór danych do rozdziału 4**\n\nNotatnik tylko odczytuje zapisane dane i nie uruchamia przetwarzania."),
+        report_dataset,
+    ]), kind="neutral")
+    return (report_dataset,)
 
 
 @app.cell
@@ -517,7 +572,7 @@ def _(escape, mo):
             )
         width, height = label_width + bar_space + 90, row * len(values)
         return mo.Html(
-            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
+            f'<figure style="margin:0;min-width:0"><figcaption style="font-size:14px;font-weight:600;opacity:0.85;margin:12px 0 6px">{escape(title)}</figcaption>'
             f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
             f'style="display:block;width:100%;max-width:{width}px">{"".join(bars)}</svg></figure>'
         )
@@ -558,7 +613,7 @@ def _(escape, mo):
                 parts.append(f'<text x="{x + column / 2}" y="{top + plot_height + 20}" text-anchor="middle" '
                              f'fill="currentColor" opacity="0.7" font-size="12">{escape(str(label))}</text>')
         return mo.Html(
-            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
+            f'<figure style="margin:0;min-width:0"><figcaption style="font-size:14px;font-weight:600;opacity:0.85;margin:12px 0 6px">{escape(title)}</figcaption>'
             f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
             f'style="display:block;width:100%;max-width:{width}px">{"".join(parts)}</svg></figure>'
         )
@@ -577,61 +632,80 @@ def _(mo):
     """
     mo.md(r"""
 ### 4. Selekcja i populacja
-
-- W wyniku przetwarzania część wyroków nie trafia do zbioru analitycznego.
-- Zakres zbioru i populacja, której mogą dotyczyć wnioski.
-- Pokrycie względem dostępnych statystyk, jeśli porównanie jest możliwe.
 """)
     return
 
 
 @app.cell
-def _(mo, overview):
-    """Read report descriptions written for the applied dataset version from data_report/txt/.
+def _(default_files, mo, report_dataset):
+    """Read report descriptions written for the default dataset versions from data_report/txt/.
 
     args:
+        default_files: Default dataset file names.
         mo: marimo Markdown renderer and notebook directory.
-        overview: Submitted dataset selection.
+        report_dataset: Chapter 4 dataset dropdown.
     returns:
-        Description loader for one report topic and the description directory.
+        Generic description loader and the chapter 4 description loader.
     """
     text_directory = mo.notebook_dir() / "txt"
 
-    def report_text(topic, prompt):
-        """Show the saved description of a topic, or a prompt naming the file to write.
+    def described_text(location, default_file, topic, prompt):
+        """Show a topic description written for the default dataset, or a prompt naming the file to write.
 
         args:
-            topic: File name without extension, e.g. court_level.
+            location: Selected dataset path or S3 URI, or None.
+            default_file: File name of the dataset the description refers to.
+            topic: Description file name without extension, e.g. 5_record_flow.
+            prompt: What the description should cover when it is not written yet.
+        returns:
+            Rendered Markdown, empty for any dataset other than the default one.
+        """
+        # Descriptions refer to the numbers of one dataset version, so other datasets show charts without text.
+        if not location or location.rstrip("/").rsplit("/", 1)[-1] != default_file:
+            return mo.md("")
+        dataset = default_file.removesuffix(".parquet")
+        path = text_directory / dataset / f"{topic}.md"
+        if path.is_file():
+            return mo.md(path.read_text(encoding="utf-8"))
+        return mo.md(f"> ✏️ **Do opisania** w pliku `data_report/txt/{dataset}/{topic}.md`: {prompt}")
+
+    def report_text(topic, prompt):
+        """Show a chapter 4 description for the default find_targets dataset.
+
+        args:
+            topic: Description file name without extension, e.g. court_level.
             prompt: What the description should cover when it is not written yet.
         returns:
             Rendered Markdown.
         """
-        # Descriptions refer to the numbers of one dataset version, so they are stored per dataset file.
-        dataset = overview.value["path"].rstrip("/").rsplit("/", 1)[-1].removesuffix(".parquet")
-        path = text_directory / dataset / f"{topic}.md"
-        if path.is_file():
-            return mo.md(path.read_text(encoding="utf-8"))
-        return mo.md(f"> ✏️ **Do opisania** w pliku `txt/{dataset}/{topic}.md`: {prompt}")
+        return described_text(report_dataset.value, default_files["chapter_4"], topic, prompt)
 
-    return report_text, text_directory
+    return described_text, report_text
 
 
 @app.cell
-def _(SCHEMA, dataset_footer, load_report_rows, mo, overview):
+def _(SCHEMA, dataset_footer, default_files, load_report_rows, mo, report_dataset):
     """Load the narrow report columns of the submitted dataset.
 
     args:
         SCHEMA: Current judgment schema required by the report queries.
         dataset_footer: Local or S3 Parquet metadata reader.
+        default_files: Default dataset file names.
         load_report_rows: Cached narrow report reader.
         mo: marimo UI and display functions.
-        overview: Submitted dataset selection.
+        report_dataset: Chapter 4 dataset dropdown.
     returns:
         Report rows and whether the dataset already contains target search results.
     """
-    mo.stop(overview.value is None or not overview.value["path"],
-            mo.md("*Wybierz zbiór i kliknij **Zastosuj**, aby zobaczyć analizę.*"))
-    _path = overview.value["path"]
+    mo.stop(not report_dataset.value,
+            mo.md("*Wybierz zbiór, aby zobaczyć analizę.*"))
+    _path = report_dataset.value
+    # Chapter 4 text, charts, tables and the target review describe only this find_targets dataset.
+    _chapter_file = default_files["chapter_4"]
+    mo.stop(_path.rsplit("/", 1)[-1] != _chapter_file, mo.callout(mo.md(
+        f"Rozdział 4 opisuje wyłącznie zbiór `{_chapter_file}` (find_targets z 12 grudnia 2026 r.). "
+        "Wybierz go powyżej, aby zobaczyć wykresy, tabele i opisy tego rozdziału."
+    ), kind="info"))
     if not dataset_footer(_path).schema.to_arrow_schema().equals(SCHEMA, check_metadata=False):
         mo.stop(True, mo.callout(mo.md("Analiza wymaga zbioru w bieżącym schemacie Parquet."), kind="warn"))
     with mo.status.spinner(title="Wczytywanie metadanych wyroków…"):
@@ -659,7 +733,7 @@ def _(bar_chart, mo, pl, report_rows, report_text):
                .with_columns(pl.col("court_type").replace_strict(_levels, default=pl.col("court_type")).alias("szczebel"))
                .sort("wyroki", descending=True).select("szczebel", "wyroki"))
     mo.vstack([
-        mo.md("#### Szczebel sądu\nNajedź na słupek, aby zobaczyć liczbę i udział wyroków. "
+        mo.md("#### 4.1. Szczebel sądu\nNajedź na słupek, aby zobaczyć liczbę i udział wyroków. "
               "Szczebel sądu nie jest tożsamy z instancją: sąd okręgowy orzeka w I lub II instancji."),
         bar_chart("Szczebel sądu", _counts["szczebel"].to_list(), _counts["wyroki"].to_list()),
         mo.accordion({"Tabela": mo.ui.table(_counts, selection=None)}),
@@ -685,7 +759,7 @@ def _(column_chart, mo, pl, report_rows, report_text):
     _years = (pl.DataFrame({"year": range(_years["year"].min(), _years["year"].max() + 1)}, schema={"year": pl.Int32})
               .join(_years, on="year", how="left").fill_null(0))
     mo.vstack([
-        mo.md("#### Rok wydania wyroku"),
+        mo.md("#### 4.2. Rok wydania wyroku"),
         column_chart("Rok wydania wyroku", _years["year"].to_list(), _years["wyroki"].to_list()),
         mo.accordion({"Tabela": mo.ui.table(_years.rename({"year": "rok"}), selection=None)}),
         report_text("judgment_year", "w jakich latach skupiają się wyroki i czy rozkład w czasie może wpływać na wnioski."),
@@ -713,7 +787,7 @@ def _(bar_chart, format_count, mo, report_rows, report_text):
               f"{format_count(int(_cities['wyroki'].slice(_top).sum()))} wyroków (pełna lista w tabeli)."
               if _cities.height > _top else "")
     mo.vstack([
-        mo.md("#### Miejscowość sądu\nNazwy miejscowości podano w miejscowniku, tak jak w nazwie sądu (np. „w Warszawie”)."),
+        mo.md("#### 4.3. Miejscowość sądu\nNazwy miejscowości podano w miejscowniku, tak jak w nazwie sądu (np. „w Warszawie”)."),
         bar_chart(f"Miejscowość sądu (top {_top})", _cities["court_city"].head(_top).to_list(),
                   _cities["wyroki"].head(_top).to_list(), total=report_rows.height),
         mo.md(_other),
@@ -758,9 +832,9 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
                      .sort("wyroki", descending=True)
                      .select(pl.col("target_status").replace(_reasons).alias("powód braku kwoty"), "wyroki"))
         _output = mo.vstack([
-            mo.md(f"#### Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
+            mo.md(f"#### 4.4. Ustalenie kwoty\nZbiór zawiera **{format_count(_total)}** wyroków. Kwotę "
                   f"ustalono dla **{format_count(_with_target)}** z nich."),
-            mo.md("##### Pokrycie kwot\nDwa pierwsze wykresy liczone są ze wszystkich wyroków zbioru, "
+            mo.md("**Pokrycie kwot.** Dwa pierwsze wykresy liczone są ze wszystkich wyroków zbioru, "
                   "trzeci z wyroków z ustaloną kwotą."),
             mo.hstack([
                 percentage_chart("Znaleziony fragment z kwotą", int(report_rows["target_matched"].sum()), _total),
@@ -779,11 +853,11 @@ def _(format_count, has_targets, mo, percentage_chart, pl, report_rows, report_t
 
 
 @app.cell
-def _(escape, has_targets, mo, pl, report_text):
+def _(accuracy_chart, has_targets, mo, pl, report_text):
     """Summarise the saved target-quality review from the report assets once a dataset is applied.
 
     args:
-        escape: Escape chart labels for literal HTML display.
+        accuracy_chart: Share-with-interval renderer.
         has_targets: Whether the applied dataset contains target search results; absent until a dataset is applied.
         mo: marimo UI, display functions and notebook directory.
         pl: Polars query API.
@@ -792,7 +866,7 @@ def _(escape, has_targets, mo, pl, report_text):
         None.
     """
     mo.stop(not has_targets, mo.vstack([
-        mo.md("#### Jakość ustalonej kwoty"),
+        mo.md("#### 4.5. Jakość ustalonej kwoty"),
         mo.callout(mo.md("Ocena jakości dotyczy zbioru **find_targets**; wybrany zbiór nie ma jeszcze wyszukanych kwot."),
                    kind="info"),
     ]))
@@ -800,62 +874,6 @@ def _(escape, has_targets, mo, pl, report_text):
     _review = pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
     _sampled = _review.filter(pl.col("sample") == "random")
     _random = _sampled.filter(pl.col("verdict") != "uncertain")
-
-    def wilson_interval(correct, total):
-        """Compute a share and its 95% Wilson interval, which stays within 0–1 for small samples.
-
-        args:
-            correct: Number of correct amounts.
-            total: Number of decided amounts.
-        returns:
-            Share, lower bound and upper bound as fractions.
-        """
-        z, share = 1.96, correct / total
-        centre = (share + z * z / (2 * total)) / (1 + z * z / total)
-        margin = z * ((share * (1 - share) + z * z / (4 * total)) / total) ** 0.5 / (1 + z * z / total)
-        return share, centre - margin, centre + margin
-
-    def accuracy_chart(groups):
-        """Draw the share of correct amounts per group as bars with 95% interval whiskers.
-
-        args:
-            groups: (label, correct, total) tuples in display order.
-        returns:
-            Accessible SVG chart with a hover tooltip per bar.
-        """
-        row, label_width, plot_width, top = 40, 150, 440, 8
-        x = lambda share: label_width + plot_width * share
-        height = top + row * len(groups) + 26
-        parts = []
-        for tick in (0, 0.25, 0.5, 0.75, 1):
-            parts.append(
-                f'<line x1="{x(tick)}" x2="{x(tick)}" y1="{top}" y2="{height - 22}" stroke="currentColor" '
-                f'opacity="{0.3 if tick in (0, 1) else 0.12}"/>'
-                f'<text x="{x(tick)}" y="{height - 6}" text-anchor="middle" fill="currentColor" opacity="0.7" '
-                f'font-size="12">{100 * tick:.0f}%</text>'
-            )
-        for index, (label, correct, total) in enumerate(groups):
-            share, low, high = wilson_interval(correct, total)
-            middle = top + index * row + row / 2
-            tip = f"{label}: {correct}/{total} poprawnych, {100 * share:.0f}% (95% CI: {100 * low:.0f}–{100 * high:.0f}%)"
-            parts.append(
-                f'<g><title>{escape(tip)}</title>'
-                f'<rect x="0" y="{middle - row / 2}" width="{label_width + plot_width + 120}" height="{row}" fill="transparent"/>'
-                f'<text x="{label_width - 10}" y="{middle + 5}" text-anchor="end" fill="currentColor" font-size="14">{escape(label)}</text>'
-                f'<rect x="{label_width}" y="{middle - 10}" width="{max(2, plot_width * share):.1f}" height="20" rx="4" fill="#338ced"/>'
-                f'<line x1="{x(low):.1f}" x2="{x(high):.1f}" y1="{middle}" y2="{middle}" stroke="currentColor" stroke-width="2"/>'
-                f'<line x1="{x(low):.1f}" x2="{x(low):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
-                f'<line x1="{x(high):.1f}" x2="{x(high):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
-                f'<text x="{x(high) + 8:.1f}" y="{middle + 5}" fill="currentColor" font-size="13">'
-                f'{100 * share:.0f}% ({correct}/{total})</text></g>'
-            )
-        width = label_width + plot_width + 120
-        title = "Odsetek poprawnych kwot w losowej próbie (wąsy: 95% przedział ufności)"
-        return mo.Html(
-            f'<figure style="margin:0;min-width:0"><h4 style="font-size:16px">{escape(title)}</h4>'
-            f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
-            f'style="display:block;width:100%;max-width:{width}px">{"".join(parts)}</svg></figure>'
-        )
 
     _parts = (_random.group_by("part").agg(
         pl.len().alias("ocenione"), (pl.col("verdict") == "correct").sum().alias("poprawne"))
@@ -872,10 +890,11 @@ def _(escape, has_targets, mo, pl, report_text):
     )
     _correct = int((_random["verdict"] == "correct").sum())
     mo.vstack([
-        mo.md("#### Jakość ustalonej kwoty"),
+        mo.md("#### 4.5. Jakość ustalonej kwoty"),
         report_text("target_quality_intro", "skąd pochodzi ocena (plik `assets/target_quality_review.csv`), "
                     "jak ją przeprowadzono i jaki jest ogólny wynik."),
-        accuracy_chart([*[(part, correct, total) for part, total, correct in _parts.iter_rows()],
+        accuracy_chart("Odsetek poprawnych kwot w losowej próbie (wąsy: 95% przedział ufności)",
+                       [*[(part, correct, total) for part, total, correct in _parts.iter_rows()],
                         ("razem", _correct, _random.height)]),
         mo.ui.table(_table, selection=None, page_size=20,
                     wrapped_columns=["fragment wskazujący kwotę", "uwagi"]),
@@ -897,6 +916,9 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
     returns:
         File validation and overview query builders.
     """
+    # shortcut: the table previews only the first rows; navigation and ID lookup still cover the whole dataset.
+    preview_rows = 50
+
     def open_dataset(location):
         """Validate one file's footer and return a lazy scan.
 
@@ -929,39 +951,20 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
         return pl.DataFrame([normalize_legacy_row(row) for row in batch.to_dicts()],
                             schema=pl.from_arrow(SCHEMA.empty_table()).schema)
 
-    def overview_queries(dataset, filters):
+    def overview_queries(dataset):
         """Build summaries and a sample with compact indicators for large fields.
 
         args:
             dataset: Validated lazy scan.
-            filters: Values from the submitted overview form.
         returns:
-            Lazy counts, preview page and all matching IDs.
+            Lazy counts, preview of the first rows and all judgment IDs.
         """
         rows = dataset
-        eligible = pl.col("eligible")
         amount = pl.col("target_total_pln")
         target_match = (
             pl.col("target_json").str.json_path_match("$.target_matches.judgment").is_not_null()
             | pl.col("target_json").str.json_path_match("$.target_matches.judgment-denial").is_not_null()
         )
-        if filters.get("target_match", "Any") != "Any":
-            rows = rows.filter(target_match if filters["target_match"] == "Found" else ~target_match)
-        if filters["selection"] != "Any":
-            rows = rows.filter(pl.col("selection_status") == filters["selection"])
-        if filters["eligibility"] != "Any":
-            rows = rows.filter({
-                "Eligible": eligible.eq(True),
-                "Ineligible": eligible.eq(False),
-                "Not evaluated": eligible.is_null(),
-            }[filters["eligibility"]])
-        if filters["amount"] != "Any":
-            rows = rows.filter({
-                "Found": amount.is_not_null(), "Not found": amount.is_null(),
-                "Zero": amount.eq(0), "Positive": amount.gt(0),
-            }[filters["amount"]])
-        if reason := filters["reason"].strip():
-            rows = rows.filter(pl.col("rejection_reason").str.contains(reason, literal=True))
 
         counts = rows.select(
             pl.len().alias("judgments"),
@@ -971,11 +974,7 @@ def _(HISTORICAL_SCHEMAS, SCHEMA, dataset_footer, normalize_legacy_row, pl, scan
             amount.is_not_null().sum().alias("amounts_present"),
         )
         # Preserve exact decimals and 64-bit IDs when displaying the sample in the browser.
-        page = int(filters.get("page", 1))
-        page_size = int(filters.get("page_size", 50))
-        if page < 1 or page_size < 1:
-            raise ValueError("Page and rows per page must be positive integers.")
-        sample = rows.slice((page - 1) * page_size, page_size).with_columns(
+        sample = rows.head(preview_rows).with_columns(
             amount.cast(pl.String), pl.col("saos_id").cast(pl.String),
             *[pl.when(pl.col(name).str.len_chars() > 100)
               .then(pl.col(name).str.slice(0, 100) + pl.lit("…"))
@@ -1019,7 +1018,7 @@ def _(escape, mo):
         summary = ". ".join(lines) + "."
         return mo.Html(
             '<section class="target-coverage-chart" style="width:100%;min-width:0;text-align:center;">'
-            f'<h3 style="font-size:18px">{escape(title)}</h3>'
+            f'<p style="font-size:14px;font-weight:600;opacity:0.85;margin:12px 0 6px">{escape(title)}</p>'
             f'<svg viewBox="0 0 240 150" role="img" aria-label="{escape(title + ": " + summary)}" '
             'style="display:block;width:100%;max-width:320px;margin:auto;">'
             '<circle cx="120" cy="72" r="48" fill="none" stroke="#64748b" stroke-width="16"/>'
@@ -1034,6 +1033,388 @@ def _(escape, mo):
 
 
 @app.cell
+def _(json, mo, pl, scan_dataset):
+    """Define a cached reader of extracted features with their review outcomes and quote checks.
+
+    args:
+        json: Feature JSON decoder.
+        mo: marimo cache decorator.
+        pl: Polars query API.
+        scan_dataset: Lazy scan for the selected path or S3 URI.
+    returns:
+        Feature row loader and the Polish labels of the text features.
+    """
+    import re as _re
+
+    text_fields = {"cause": "przyczyna szkody", "damage": "szkoda", "limitations": "ograniczenia"}
+    # Saved statuses are English pipeline values; the first matching prefix sets the displayed outcome and reason.
+    _status_reasons = [
+        ("source-backed", "przyjęty", "przyjęty, poparty cytatem"),
+        ("low-confidence", "przyjęty", "przyjęty z niską pewnością"),
+        ("no description", "nie znaleziono", "nie znaleziono fragmentu"),
+        ("extracted description rejected: source sentence contains currency", "odrzucony", "zdanie zawiera kwotę pieniężną"),
+        ("extracted description rejected: evidence marker", "odrzucony", "samo odwołanie do dowodu"),
+        ("best candidate rejected: not factual", "odrzucony", "fragment nie jest ustaleniem faktycznym"),
+        ("best candidate rejected: factual confidence", "odrzucony", "niska pewność, że to fakty"),
+        ("best candidate rejected: leakage", "odrzucony", "ryzyko ujawnienia wyniku sprawy"),
+        ("best candidate rejected: field relevance", "odrzucony", "fragment nie odpowiada na pytanie"),
+    ]
+    _missing_values = {"", "brak informacji", "not_available", "nieustalona"}
+    _money = _re.compile(r"\d\s*(zł|złotych|PLN)", _re.IGNORECASE)
+
+    def status_reason(status):
+        """Map a saved field status to its outcome category and readable reason.
+
+        args:
+            status: Saved field status, or None when features were not extracted.
+        returns:
+            Outcome category and reason in Polish.
+        """
+        if not status:
+            return "nie znaleziono", "brak wyniku ekstrakcji"
+        return next(((category, reason) for prefix, category, reason in _status_reasons if status.startswith(prefix)),
+                    ("odrzucony", "inny powód"))
+
+    def present(value):
+        """Return a saved feature value, or None when it is a missing-value placeholder.
+
+        args:
+            value: Saved feature value of any type.
+        returns:
+            The value or None.
+        """
+        if isinstance(value, dict):
+            value = value.get("value")
+        return None if value is None or (isinstance(value, str) and value.strip() in _missing_values) else value
+
+    @mo.cache
+    def load_feature_rows(location):
+        """Read one row per judgment with decoded feature values, outcomes and quote checks.
+
+        args:
+            location: Exact path or S3 URI of an extract_features dataset.
+        returns:
+            Judgment dictionaries in stored order.
+        """
+        frame = scan_dataset(location).select(
+            pl.col("saos_id"), pl.col("eligible"), pl.col("features_json"), pl.col("judgment_text"),
+            pl.col("target_total_pln").cast(pl.Float64).alias("target"),
+            pl.col("ruling_text").is_not_null().alias("has_ruling"),
+            pl.col("reasoning_text").is_not_null().alias("has_reasoning"),
+            pl.col("selected_record_json").str.json_path_match("$.division.court.type").alias("court_type"),
+        ).collect(engine="streaming")
+        rows = []
+        for row in frame.iter_rows(named=True):
+            saved = json.loads(row.pop("features_json") or "{}")
+            text = row.pop("judgment_text") or ""
+            values, statuses = saved.get("features") or {}, saved.get("field_status") or {}
+            row["values"] = {field: present(values.get(field)) for field in text_fields}
+            row["outcomes"] = {field: status_reason(statuses.get(field)) for field in text_fields}
+            row["instance"] = present(values.get("instance", saved.get("instance")))
+            # Evidence offsets refer to the full judgment text, so an exact slice confirms the quote.
+            row["quotes"] = [
+                {"matches": text[quote["start"]:quote["end"]] == quote["text"], "money": bool(_money.search(quote["text"]))}
+                for field in text_fields for quote in (saved.get("evidence") or {}).get(field) or []
+            ]
+            rows.append(row)
+        return rows
+
+    return load_feature_rows, text_fields
+
+
+@app.cell
+def _(escape, format_count, math, mo):
+    """Render stacked, grouped, interval and scatter charts as inline SVG in the report style.
+
+    args:
+        escape: Escape labels for literal HTML display.
+        format_count: Polish integer formatter.
+        math: Logarithms for the amount axes.
+        mo: Notebook HTML renderer.
+    returns:
+        Chart builders and the categorical series colours.
+    """
+    # Categorical slots in fixed order for the dark theme; gray marks absence rather than a category.
+    colors = {"blue": "#338ced", "orange": "#e76624", "aqua": "#00a888", "yellow": "#d28e05", "gray": "#64748b"}
+
+    def figure(title, width, height, body, legend=()):
+        """Wrap SVG marks in a titled figure with an optional legend.
+
+        args:
+            title: Chart heading.
+            width: SVG viewBox width.
+            height: SVG viewBox height.
+            body: SVG markup of the marks.
+            legend: (name, colour) pairs, empty for a single series.
+        returns:
+            Accessible HTML figure.
+        """
+        keys = "".join(
+            f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px">'
+            f'<span style="width:12px;height:12px;border-radius:3px;background:{color}"></span>{escape(name)}</span>'
+            for name, color in legend
+        )
+        return mo.Html(
+            f'<figure style="margin:0;min-width:0"><figcaption style="font-size:14px;font-weight:600;opacity:0.85;margin:12px 0 6px">{escape(title)}</figcaption>'
+            + (f'<div style="font-size:13px;opacity:0.85;margin:4px 0 10px">{keys}</div>' if legend else "")
+            + f'<svg viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}" '
+            f'style="display:block;width:100%;max-width:{width}px">{body}</svg></figure>'
+        )
+
+    def stacked_bar_chart(title, rows, categories):
+        """Compare category shares per row with 100% stacked horizontal bars.
+
+        args:
+            title: Chart heading.
+            rows: (label, counts) pairs with counts aligned to categories.
+            categories: (name, colour) pairs in display order.
+        returns:
+            SVG figure with a legend, counts inside wide segments and a hover tooltip per segment.
+        """
+        row_height, label_width, bar_space = 40, 170, 460
+        parts = []
+        for index, (label, counts) in enumerate(rows):
+            top, total, left = index * row_height, sum(counts) or 1, label_width
+            parts.append(f'<text x="{label_width - 10}" y="{top + 25}" text-anchor="end" fill="currentColor" '
+                         f'font-size="14">{escape(label)}</text>')
+            for (name, color), count in zip(categories, counts):
+                if not count:
+                    continue
+                width = bar_space * count / total
+                tip = f"{label} – {name}: {format_count(count)} z {format_count(total)} ({100 * count / total:.0f}%)"
+                value = (f'<text x="{left + width / 2:.1f}" y="{top + 25}" text-anchor="middle" fill="#fff" '
+                         f'font-size="12">{count}</text>' if width >= 26 else "")
+                parts.append(f'<g><title>{escape(tip)}</title><rect x="{left:.1f}" y="{top + 8}" '
+                             f'width="{max(width - 2, 1):.1f}" height="{row_height - 16}" rx="4" fill="{color}"/>{value}</g>')
+                left += width
+        return figure(title, label_width + bar_space + 10, row_height * len(rows), "".join(parts), categories)
+
+    def grouped_bar_chart(title, labels, series):
+        """Compare shares between series for each category with adjacent horizontal bars.
+
+        args:
+            title: Chart heading.
+            labels: Category names in display order.
+            series: (name, colour, [(count, total), ...]) triples aligned to labels.
+        returns:
+            SVG figure with a legend, percentage labels and a hover tooltip per bar.
+        """
+        bar, gap, label_width, bar_space = 18, 16, 190, 400
+        group = bar * len(series) + gap
+        parts = []
+        for index, label in enumerate(labels):
+            top = index * group
+            parts.append(f'<text x="{label_width - 10}" y="{top + bar * len(series) / 2 + 5}" text-anchor="end" '
+                         f'fill="currentColor" font-size="14">{escape(label)}</text>')
+            for offset, (name, color, values) in enumerate(series):
+                count, total = values[index]
+                share, y = (count / total if total else 0), top + offset * bar
+                width = max(2, bar_space * share)
+                tip = f"{label} – {name}: {format_count(count)} z {format_count(total)} ({100 * share:.0f}%)"
+                parts.append(
+                    f'<g><title>{escape(tip)}</title>'
+                    f'<rect x="0" y="{y}" width="{label_width + bar_space + 60}" height="{bar}" fill="transparent"/>'
+                    f'<rect x="{label_width}" y="{y + 1}" width="{width:.1f}" height="{bar - 2}" rx="4" fill="{color}"/>'
+                    f'<text x="{label_width + width + 6:.1f}" y="{y + bar - 5}" fill="currentColor" opacity="0.8" '
+                    f'font-size="12">{100 * share:.0f}% ({count}/{total})</text></g>'
+                )
+        return figure(title, label_width + bar_space + 90, group * len(labels), "".join(parts),
+                      [(name, color) for name, color, _ in series])
+
+    def wilson_interval(correct, total):
+        """Compute a share and its 95% Wilson interval, which stays within 0–1 for small samples.
+
+        args:
+            correct: Number of correct amounts.
+            total: Number of decided amounts.
+        returns:
+            Share, lower bound and upper bound as fractions.
+        """
+        z, share = 1.96, correct / total
+        centre = (share + z * z / (2 * total)) / (1 + z * z / total)
+        margin = z * ((share * (1 - share) + z * z / (4 * total)) / total) ** 0.5 / (1 + z * z / total)
+        return share, centre - margin, centre + margin
+
+    def accuracy_chart(title, groups):
+        """Draw the share of correct amounts per group as bars with 95% interval whiskers.
+
+        args:
+            title: Chart heading.
+            groups: (label, correct, total) tuples in display order.
+        returns:
+            Accessible SVG chart with a hover tooltip per bar.
+        """
+        row, label_width, plot_width, top = 40, 150, 440, 8
+        x = lambda share: label_width + plot_width * share
+        height = top + row * len(groups) + 26
+        parts = []
+        for tick in (0, 0.25, 0.5, 0.75, 1):
+            parts.append(
+                f'<line x1="{x(tick)}" x2="{x(tick)}" y1="{top}" y2="{height - 22}" stroke="currentColor" '
+                f'opacity="{0.3 if tick in (0, 1) else 0.12}"/>'
+                f'<text x="{x(tick)}" y="{height - 6}" text-anchor="middle" fill="currentColor" opacity="0.7" '
+                f'font-size="12">{100 * tick:.0f}%</text>'
+            )
+        for index, (label, correct, total) in enumerate(groups):
+            share, low, high = wilson_interval(correct, total)
+            middle = top + index * row + row / 2
+            tip = f"{label}: {correct}/{total} poprawnych, {100 * share:.0f}% (95% CI: {100 * low:.0f}–{100 * high:.0f}%)"
+            parts.append(
+                f'<g><title>{escape(tip)}</title>'
+                f'<rect x="0" y="{middle - row / 2}" width="{label_width + plot_width + 120}" height="{row}" fill="transparent"/>'
+                f'<text x="{label_width - 10}" y="{middle + 5}" text-anchor="end" fill="currentColor" font-size="14">{escape(label)}</text>'
+                f'<rect x="{label_width}" y="{middle - 10}" width="{max(2, plot_width * share):.1f}" height="20" rx="4" fill="{colors["blue"]}"/>'
+                f'<line x1="{x(low):.1f}" x2="{x(high):.1f}" y1="{middle}" y2="{middle}" stroke="currentColor" stroke-width="2"/>'
+                f'<line x1="{x(low):.1f}" x2="{x(low):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
+                f'<line x1="{x(high):.1f}" x2="{x(high):.1f}" y1="{middle - 6}" y2="{middle + 6}" stroke="currentColor" stroke-width="2"/>'
+                f'<text x="{x(high) + 8:.1f}" y="{middle + 5}" fill="currentColor" font-size="13">'
+                f'{100 * share:.0f}% ({correct}/{total})</text></g>'
+            )
+        return figure(title, label_width + plot_width + 120, height, "".join(parts))
+
+    def amount_label(value):
+        """Format a power of ten as a compact Polish amount.
+
+        args:
+            value: Positive amount in PLN.
+        returns:
+            Label such as 10 tys. or 1 mln.
+        """
+        if value >= 1_000_000:
+            return f"{value / 1_000_000:g} mln"
+        return f"{value / 1000:g} tys." if value >= 1000 else f"{value:g}"
+
+    def amount_scatter(title, series):
+        """Plot extracted against correct amounts on logarithmic axes with the line of agreement.
+
+        args:
+            title: Chart heading.
+            series: (name, colour, [(extracted, correct, tooltip), ...]) triples with positive amounts.
+        returns:
+            SVG figure with a legend and a hover tooltip per point.
+        """
+        values = [value for _, _, points in series for x, y, _ in points for value in (x, y)]
+        low, high = math.floor(math.log10(min(values))), math.ceil(math.log10(max(values)))
+        size, left, top = 400, 70, 10
+        scale = lambda value: size * (math.log10(value) - low) / max(high - low, 1)
+        parts = [f'<line x1="{left}" y1="{top + size}" x2="{left + size}" y2="{top}" stroke="currentColor" '
+                 f'opacity="0.35" stroke-dasharray="4 4"/>']
+        for power in range(low, high + 1):
+            offset = scale(10 ** power)
+            parts.append(
+                f'<line x1="{left + offset:.1f}" x2="{left + offset:.1f}" y1="{top}" y2="{top + size}" stroke="currentColor" opacity="0.12"/>'
+                f'<line x1="{left}" x2="{left + size}" y1="{top + size - offset:.1f}" y2="{top + size - offset:.1f}" stroke="currentColor" opacity="0.12"/>'
+                f'<text x="{left + offset:.1f}" y="{top + size + 18}" text-anchor="middle" fill="currentColor" opacity="0.7" font-size="12">{amount_label(10 ** power)}</text>'
+                f'<text x="{left - 8}" y="{top + size - offset + 4:.1f}" text-anchor="end" fill="currentColor" opacity="0.7" font-size="12">{amount_label(10 ** power)}</text>'
+            )
+        parts.append(f'<text x="{left + size / 2}" y="{top + size + 38}" text-anchor="middle" fill="currentColor" '
+                     f'font-size="13">odczytana kwota (zł)</text>'
+                     f'<text x="16" y="{top + size / 2}" text-anchor="middle" fill="currentColor" font-size="13" '
+                     f'transform="rotate(-90 16 {top + size / 2})">prawidłowa kwota (zł)</text>')
+        for _, color, points in series:
+            for extracted, correct, tip in points:
+                parts.append(f'<g><title>{escape(tip)}</title><circle cx="{left + scale(extracted):.1f}" '
+                             f'cy="{top + size - scale(correct):.1f}" r="5" fill="{color}" fill-opacity="0.85"/></g>')
+        return figure(title, left + size + 20, top + size + 48, "".join(parts), [(name, color) for name, color, _ in series])
+
+    return accuracy_chart, amount_scatter, colors, grouped_bar_chart, stacked_bar_chart
+
+
+@app.cell
+def _(basal_path, load_feature_rows, mo):
+    """Load the Basal feature dataset for chapter 5 and the first part of chapter 6.
+
+    args:
+        basal_path: Exact path of the Basal feature dataset, or None.
+        load_feature_rows: Cached feature row reader.
+        mo: marimo display and execution control.
+    returns:
+        Basal judgment rows.
+    """
+    mo.stop(not basal_path, mo.md("*Wybierz zbiór z cechami z modelu Basal, aby zobaczyć wykresy.*"))
+    try:
+        with mo.status.spinner(title="Wczytywanie cech…"):
+            basal_rows = load_feature_rows(basal_path)
+    except Exception as _error:
+        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="warn"))
+    mo.stop(all(_row["eligible"] is None for _row in basal_rows), mo.callout(mo.md(
+        "Wybrany zbiór nie zawiera wyników ekstrakcji cech; wybierz zbiór z etapu **extract_features**."), kind="warn"))
+    return (basal_rows,)
+
+
+@app.cell
+def _(load_feature_rows, mo, reviewed_path):
+    """Load the reviewed feature dataset for the rest of chapter 6 onwards.
+
+    args:
+        load_feature_rows: Cached feature row reader.
+        mo: marimo display and execution control.
+        reviewed_path: Exact path of the reviewed feature dataset, or None.
+    returns:
+        Reviewed judgment rows.
+    """
+    mo.stop(not reviewed_path, mo.md("*Wybierz zbiór z cechami po recenzji, aby zobaczyć wykresy.*"))
+    try:
+        with mo.status.spinner(title="Wczytywanie cech…"):
+            reviewed_rows = load_feature_rows(reviewed_path)
+    except Exception as _error:
+        mo.stop(True, mo.callout(mo.plain_text(str(_error)), kind="warn"))
+    mo.stop(all(_row["eligible"] is None for _row in reviewed_rows), mo.callout(mo.md(
+        "Wybrany zbiór nie zawiera wyników ekstrakcji cech; wybierz zbiór z etapu **extract_features**."), kind="warn"))
+    return (reviewed_rows,)
+
+
+@app.cell
+def _(dataset_dropdown, default_files, mo):
+    """Choose the dataset for chapter 5 and the first part of chapter 6: Basal features before LLM review.
+
+    args:
+        dataset_dropdown: Dropdown builder with a preselected default.
+        default_files: Default dataset file names.
+        mo: marimo UI and display functions.
+    returns:
+        Basal feature dataset dropdown.
+    """
+    basal_dataset = dataset_dropdown(default_files["basal"],
+                                     "Zbiór (od najnowszego)")
+    mo.callout(mo.vstack([
+        mo.md("**Zbiór danych do rozdziału 5 i podrozdziałów 6.1–6.2**\n\n"
+              "Wyroki po ekstrakcji cech modelem Basal, przed recenzją modelem językowym."),
+        basal_dataset,
+    ]), kind="neutral")
+    return (basal_dataset,)
+
+
+@app.cell
+def _(basal_dataset, dataset_summary, default_files, described_text):
+    """Confirm the Basal feature dataset from its footer and bind its description loader.
+
+    args:
+        basal_dataset: Basal feature dataset dropdown.
+        dataset_summary: Footer-only dataset summary renderer.
+        default_files: Default dataset file names.
+        described_text: Generic description loader.
+    returns:
+        Exact path of the Basal feature dataset, or None, and its description loader.
+    """
+    basal_path = basal_dataset.value
+
+    def basal_text(topic, prompt):
+        """Show a description written for the default Basal dataset.
+
+        args:
+            topic: Description file name without extension.
+            prompt: What the description should cover when it is not written yet.
+        returns:
+            Rendered Markdown.
+        """
+        return described_text(basal_path, default_files["basal"], topic, prompt)
+
+    dataset_summary(basal_path)
+    return basal_path, basal_text
+
+
+@app.cell
 def _(mo):
     """Outline the analysis sections to be completed with the selected dataset.
 
@@ -1044,47 +1425,412 @@ def _(mo):
     """
     mo.md(r"""
 ### 5. Przetwarzanie
-
-- Liczba rekordów i przyczyny ubytku na kolejnych etapach.
-- Decyzje dotyczące czyszczenia i porządkowania danych.
-
-### 6. Eksploracja i jakość
-
-- Przykładowe zestawienia kwot, braków lub grup wyroków.
-- Najważniejsze ustalenia dotyczące jakości danych.
-
-### 7. Pomiar
-
-- Definicje zmiennych i sposób ich odczytu.
-- Dostępność potrzebnych części wyroku.
-- Możliwe błędy odczytu i sposoby ich sprawdzenia.
-
-### 8. Ograniczenia i zakres wniosków
-
-- Wpływ selekcji, braków i błędów odczytu na wyniki.
-- Zakres wniosków i przykłady nieodpowiednich zastosowań.
 """)
     return
 
 
 @app.cell
-def _(mo, open_dataset, overview, overview_queries, pl):
-    """Run the overview only on submitted filter values.
+def _(basal_rows, basal_text, colors, mo, pl, stacked_bar_chart, text_fields):
+    """Show the record flow of the Basal dataset and why each text feature is missing.
+
+    args:
+        basal_rows: Basal judgment rows.
+        basal_text: Description loader for the default Basal dataset.
+        colors: Categorical series colours.
+        mo: marimo UI and display functions.
+        pl: Polars table construction.
+        stacked_bar_chart: 100% stacked bar renderer.
+        text_fields: Polish labels of the text features.
+    returns:
+        None.
+    """
+    _total = len(basal_rows)
+    _candidates = sum(_row["outcomes"]["damage"][0] != "nie znaleziono" for _row in basal_rows)
+    _accepted = sum(_row["outcomes"]["damage"][0] == "przyjęty" for _row in basal_rows)
+    _eligible = sum(bool(_row["eligible"]) for _row in basal_rows)
+    _flow = pl.DataFrame({
+        "krok": ["Wyroki w wybranym zbiorze", "Basal wskazał fragment o szkodzie",
+                 "Opis szkody przyjęty po kontroli", "Dopuszczone do zbioru analitycznego"],
+        "liczba wyroków": [_total, _candidates, _accepted, _eligible],
+        "odpadło": ["", *(str(_count) for _count in (_total - _candidates, _candidates - _accepted, _accepted - _eligible))],
+        "powód": ["", "w ustaleniach faktycznych nie znaleziono fragmentu o szkodzie",
+                  "fragment odrzucony przez kontrolę faktów, trafności, kwot lub wycieku",
+                  "brak ustalonej kwoty lub inny warunek dopuszczenia"],
+    })
+    _categories = [("przyjęty", colors["blue"]), ("odrzucony przez kontrolę", colors["orange"]),
+                   ("nie znaleziono", colors["gray"])]
+    _order = ["przyjęty", "odrzucony", "nie znaleziono"]
+    _outcomes = [(_label, [sum(_row["outcomes"][_field][0] == _name for _row in basal_rows) for _name in _order])
+                 for _field, _label in text_fields.items()]
+    _reasons = {}
+    for _row in basal_rows:
+        for _field, _label in text_fields.items():
+            _reason = _row["outcomes"][_field][1]
+            _reasons.setdefault(_reason, dict.fromkeys(text_fields.values(), 0))[_label] += 1
+    _reason_table = pl.DataFrame([{"wynik ekstrakcji": _reason, **_counts} for _reason, _counts in
+                                  sorted(_reasons.items(), key=lambda item: -sum(item[1].values()))])
+    mo.vstack([
+        basal_text("5_intro", "skąd pochodzi zbiór z cechami z modelu Basal i jak przebiegało jego przetwarzanie."),
+        mo.md("#### 5.1. Przepływ rekordów\nOpis szkody jest warunkiem dopuszczenia wyroku do zbioru analitycznego."),
+        mo.ui.table(_flow, selection=None, pagination=False, show_data_types=False, wrapped_columns=["powód"]),
+        basal_text("5_record_flow", "ile wyroków odpada na każdym kroku i dlaczego."),
+        mo.md("#### 5.2. Ekstrakcja cech tekstowych"),
+        stacked_bar_chart("Wynik ekstrakcji cech tekstowych modelem Basal", _outcomes, _categories),
+        mo.accordion({"Szczegółowe przyczyny": mo.ui.table(_reason_table, selection=None, pagination=False,
+                                                           show_data_types=False)}),
+        basal_text("5_feature_outcomes", "jak często Basal przyjmuje, odrzuca i nie znajduje każdej cechy oraz z jakich powodów."),
+    ])
+    return
+
+
+@app.cell
+def _(mo):
+    """Open chapter 6 with its first part based on the Basal dataset.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        Rendered report section.
+    """
+    mo.md(r"""
+### 6. Eksploracja i jakość
+""")
+    return
+
+
+@app.cell
+def _(bar_chart, basal_rows, basal_text, mo, text_fields):
+    """Show the distribution of target amounts and how many text features each Basal judgment keeps.
+
+    args:
+        bar_chart: Horizontal category chart.
+        basal_rows: Basal judgment rows.
+        basal_text: Description loader for the default Basal dataset.
+        mo: marimo UI and display functions.
+        text_fields: Polish labels of the text features.
+    returns:
+        None.
+    """
+    _bins = [(0, 0, "0 zł"), (0.01, 5_000, "do 5 tys. zł"), (5_000, 10_000, "5–10 tys. zł"),
+             (10_000, 20_000, "10–20 tys. zł"), (20_000, 50_000, "20–50 tys. zł"), (50_000, 100_000, "50–100 tys. zł"),
+             (100_000, 200_000, "100–200 tys. zł"), (200_000, 500_000, "200–500 tys. zł"),
+             (500_000, float("inf"), "500 tys. zł i więcej")]
+    _amounts = [_row["target"] for _row in basal_rows if _row["target"] is not None]
+    _amount_counts = [(_label, sum(_low <= _amount <= _high if _high == 0 else _low <= _amount < _high
+                                   for _amount in _amounts)) for _low, _high, _label in _bins]
+    _amount_counts = [_item for _item in _amount_counts if _item[1] or _item[0] != "0 zł"]
+    _forms = {0: "brak cech", 1: "1 cecha", 2: "2 cechy", 3: "3 cechy"}
+    _feature_counts = [sum(_value is not None for _value in _row["values"].values()) for _row in basal_rows]
+    mo.vstack([
+        basal_text("6_intro", "co pokazuje eksploracja zbioru po ekstrakcji cech modelem Basal."),
+        mo.md("#### 6.1. Ustalone kwoty"),
+        bar_chart("Ustalona kwota zadośćuczynienia", [_label for _label, _ in _amount_counts],
+                  [_count for _, _count in _amount_counts], total=len(basal_rows)),
+        basal_text("6_target_amounts", "jak rozkładają się ustalone kwoty i co z tego wynika dla modelu."),
+        mo.md("#### 6.2. Cechy tekstowe w zbiorze Basal"),
+        bar_chart(f"Liczba cech tekstowych na wyrok ({', '.join(text_fields.values())})",
+                  list(_forms.values()), [_feature_counts.count(_number) for _number in _forms]),
+        basal_text("6_features_per_judgment", "ile cech tekstowych Basal zachowuje dla jednego wyroku."),
+    ])
+    return
+
+
+@app.cell
+def _(dataset_dropdown, default_files, mo):
+    """Choose the dataset for the rest of chapter 6 onwards: features after LLM review.
+
+    args:
+        dataset_dropdown: Dropdown builder with a preselected default.
+        default_files: Default dataset file names.
+        mo: marimo UI and display functions.
+    returns:
+        Reviewed feature dataset dropdown.
+    """
+    reviewed_dataset = dataset_dropdown(
+        default_files["reviewed"],
+        "Zbiór (od najnowszego)",
+    )
+    mo.callout(mo.vstack([
+        mo.md("**Zbiór danych od podrozdziału 6.3 do rozdziału 8**\n\n"
+              "Te same wyroki po recenzji cech modelem językowym (Claude Sonnet)."),
+        reviewed_dataset,
+    ]), kind="neutral")
+    return (reviewed_dataset,)
+
+
+@app.cell
+def _(dataset_summary, default_files, described_text, reviewed_dataset):
+    """Confirm the reviewed feature dataset from its footer and bind its description loader.
+
+    args:
+        dataset_summary: Footer-only dataset summary renderer.
+        default_files: Default dataset file names.
+        described_text: Generic description loader.
+        reviewed_dataset: Reviewed feature dataset dropdown.
+    returns:
+        Exact path of the reviewed feature dataset, or None, and its description loader.
+    """
+    reviewed_path = reviewed_dataset.value
+
+    def reviewed_text(topic, prompt):
+        """Show a description written for the default reviewed dataset.
+
+        args:
+            topic: Description file name without extension.
+            prompt: What the description should cover when it is not written yet.
+        returns:
+            Rendered Markdown.
+        """
+        return described_text(reviewed_path, default_files["reviewed"], topic, prompt)
+
+    dataset_summary(reviewed_path)
+    return reviewed_path, reviewed_text
+
+
+@app.cell
+def _(basal_rows, colors, grouped_bar_chart, mo, reviewed_rows, reviewed_text, text_fields):
+    """Compare feature completeness and admission between the Basal and reviewed datasets.
+
+    args:
+        basal_rows: Basal judgment rows.
+        colors: Categorical series colours.
+        grouped_bar_chart: Grouped bar renderer.
+        mo: marimo UI and display functions.
+        reviewed_rows: Reviewed judgment rows.
+        reviewed_text: Description loader for the default reviewed dataset.
+        text_fields: Polish labels of the text features.
+    returns:
+        None.
+    """
+    def _completeness(rows):
+        """Count present text features and admitted judgments.
+
+        args:
+            rows: Judgment rows of one dataset.
+        returns:
+            (count, total) pairs for each text feature followed by admission.
+        """
+        return ([(sum(_row["values"][_field] is not None for _row in rows), len(rows)) for _field in text_fields]
+                + [(sum(bool(_row["eligible"]) for _row in rows), len(rows))])
+
+    def _by_court(rows):
+        """Count admitted judgments per court level.
+
+        args:
+            rows: Judgment rows of one dataset.
+        returns:
+            (admitted, total) pairs in court-level order.
+        """
+        return [(sum(bool(_row["eligible"]) for _row in rows if _row["court_type"] == _type),
+                 sum(_row["court_type"] == _type for _row in rows)) for _type in _levels]
+
+    _levels = {"DISTRICT": "Sąd rejonowy", "REGIONAL": "Sąd okręgowy", "APPEAL": "Sąd apelacyjny"}
+    _series = [("Basal", colors["blue"]), ("po recenzji", colors["orange"])]
+    mo.vstack([
+        reviewed_text("6_review_intro", "jak przeprowadzono recenzję cech modelem językowym i co zmieniła."),
+        mo.md("#### 6.3. Kompletność cech po recenzji"),
+        grouped_bar_chart("Kompletność cech i dopuszczenie do zbioru analitycznego",
+                          [*text_fields.values(), "dopuszczony wyrok"],
+                          [(_name, _color, _completeness(_rows)) for (_name, _color), _rows in
+                           zip(_series, (basal_rows, reviewed_rows))]),
+        reviewed_text("6_review_completeness", "jak zmienia się kompletność cech i liczba dopuszczonych wyroków po recenzji."),
+        mo.md("#### 6.4. Dopuszczenie według szczebla sądu"),
+        grouped_bar_chart("Wyroki dopuszczone do zbioru analitycznego według szczebla sądu", list(_levels.values()),
+                          [(_name, _color, _by_court(_rows)) for (_name, _color), _rows in
+                           zip(_series, (basal_rows, reviewed_rows))]),
+        reviewed_text("6_review_by_court", "czy poprawa po recenzji jest podobna dla wszystkich szczebli sądów."),
+    ])
+    return
+
+
+@app.cell
+def _(mo):
+    """Outline chapter 7 on measurement.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        Rendered report section.
+    """
+    mo.md(r"""
+### 7. Pomiar
+""")
+    return
+
+
+@app.cell
+def _(accuracy_chart, basal_rows, colors, mo, pl, reviewed_rows, reviewed_text, stacked_bar_chart, text_fields):
+    """Compare Basal and reviewed quotes, amount correctness across groups and the checks of saved evidence.
+
+    args:
+        accuracy_chart: Share-with-interval renderer.
+        basal_rows: Basal judgment rows.
+        colors: Categorical series colours.
+        mo: marimo UI, display functions and notebook directory.
+        pl: Polars query API.
+        reviewed_rows: Reviewed judgment rows.
+        reviewed_text: Description loader for the default reviewed dataset.
+        stacked_bar_chart: 100% stacked bar renderer.
+        text_fields: Polish labels of the text features.
+    returns:
+        None.
+    """
+    _basal = {_row["saos_id"]: _row for _row in basal_rows}
+    _pairs = [(_basal[_row["saos_id"]], _row) for _row in reviewed_rows if _row["saos_id"] in _basal]
+    mo.stop(not _pairs, mo.callout(mo.md("Zbiory Basal i po recenzji nie mają wspólnych wyroków."), kind="warn"))
+    _agreement = [("ten sam cytat", colors["blue"]), ("zmieniony cytat", colors["orange"]),
+                  ("dodany przez LLM", colors["aqua"]), ("usunięty przez LLM", colors["yellow"]),
+                  ("brak w obu", colors["gray"])]
+
+    def _compare(before, after):
+        """Classify how the review changed one feature value.
+
+        args:
+            before: Basal value or None.
+            after: Reviewed value or None.
+        returns:
+            Index of the agreement category.
+        """
+        if before is None:
+            return 2 if after is not None else 4
+        return 3 if after is None else (0 if before == after else 1)
+
+    _rows = []
+    for _field, _label in text_fields.items():
+        _counts = [0] * len(_agreement)
+        for _before, _after in _pairs:
+            _counts[_compare(_before["values"][_field], _after["values"][_field])] += 1
+        _rows.append((_label, _counts))
+
+    # The manual review covers the 2026-12-12 find_targets sample; only judgments present here are used.
+    _review = pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
+    _verdicts = {int(_id): _verdict for _id, _verdict in _review.select("saos_id", "verdict").iter_rows()
+                 if _verdict != "uncertain"}
+    _groups = [("Sąd rejonowy", lambda row: row["court_type"] == "DISTRICT"),
+               ("Sąd okręgowy", lambda row: row["court_type"] == "REGIONAL"),
+               ("Sąd apelacyjny", lambda row: row["court_type"] == "APPEAL"),
+               ("I instancja", lambda row: row["instance"] == "pierwsza"),
+               ("II instancja", lambda row: row["instance"] == "druga")]
+    _accuracy = []
+    for _label, _member in _groups:
+        _decided = [_verdicts[_row["saos_id"]] for _row in reviewed_rows if _row["saos_id"] in _verdicts and _member(_row)]
+        if _decided:
+            _accuracy.append((_label, _decided.count("correct"), len(_decided)))
+
+    def _checks(rows):
+        """Summarise quote and section availability checks for one dataset.
+
+        args:
+            rows: Judgment rows of one dataset.
+        returns:
+            Display values in check order.
+        """
+        _quotes = [_quote for _row in rows for _quote in _row["quotes"]]
+        _share = lambda count, total: f"{count} z {total} ({100 * count / total:.0f}%)" if total else "—"
+        return [len(_quotes), _share(sum(_q["matches"] for _q in _quotes), len(_quotes)),
+                _share(sum(_q["money"] for _q in _quotes), len(_quotes)),
+                _share(sum(_row["has_ruling"] for _row in rows), len(rows)),
+                _share(sum(_row["has_reasoning"] for _row in rows), len(rows))]
+
+    _check_table = pl.DataFrame({
+        "kontrola": ["cytaty zapisane jako cechy", "cytat zgodny z tekstem wyroku (pozycje start/end)",
+                     "cytat zawiera kwotę pieniężną", "wyrok z wyodrębnioną sentencją",
+                     "wyrok z wyodrębnionym uzasadnieniem"],
+        "Basal": [str(_value) for _value in _checks([_before for _before, _ in _pairs])],
+        "po recenzji": [str(_value) for _value in _checks([_after for _, _after in _pairs])],
+    })
+    # Amount measurement comes first, followed only by the text features.
+    mo.vstack([
+        reviewed_text("7_intro", "definicje zmiennych, sposób ich odczytu i części wyroku, z których pochodzą."),
+        mo.md("#### 7.1. Poprawność kwot"),
+        accuracy_chart("Odsetek poprawnych kwot według grupy wyroków (wąsy: 95% przedział ufności)", _accuracy)
+        if _accuracy else mo.md("*Ocena ręczna kwot nie obejmuje wyroków z wybranego zbioru.*"),
+        reviewed_text("7_amount_accuracy", "w których grupach wyroków odczyt kwoty jest najmniej trafny."),
+        mo.md("#### 7.2. Cechy tekstowe: Basal a recenzja"),
+        stacked_bar_chart("Cechy tekstowe: Basal a recenzja modelem językowym", _rows, _agreement),
+        reviewed_text("7_review_agreement", "na ile recenzja potwierdza, zmienia lub uzupełnia cytaty wskazane przez Basal."),
+        mo.md("#### 7.3. Kontrole cytatów i części wyroku"),
+        mo.ui.table(_check_table, selection=None, pagination=False, show_data_types=False),
+        reviewed_text("7_quote_checks", "co potwierdzają kontrole cytatów i czego jeszcze nie sprawdzono."),
+    ])
+    return
+
+
+@app.cell
+def _(mo):
+    """Outline chapter 8 on limitations.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        Rendered report section.
+    """
+    mo.md(r"""
+### 8. Ograniczenia i zakres wniosków
+""")
+    return
+
+
+@app.cell
+def _(amount_scatter, colors, mo, pl, reviewed_rows, reviewed_text):
+    """Show the direction of amount errors in the manually reviewed sample.
+
+    args:
+        amount_scatter: Logarithmic amount scatter renderer.
+        colors: Categorical series colours.
+        mo: marimo UI, display functions and notebook directory.
+        pl: Polars query API.
+        reviewed_rows: Reviewed judgment rows.
+        reviewed_text: Description loader for the default reviewed dataset.
+    returns:
+        None.
+    """
+    _ids = {_row["saos_id"] for _row in reviewed_rows}
+    _review = (pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
+               .filter(pl.col("saos_id").cast(pl.Int64).is_in(list(_ids)) & (pl.col("verdict") != "uncertain")))
+    mo.stop(_review.is_empty(), mo.md("*Ocena ręczna kwot nie obejmuje wyroków z wybranego zbioru.*"))
+    _points = {"correct": [], "wrong": []}
+    _outside = {"none": 0, "0": 0}
+    for _id, _verdict, _extracted, _expected, _part in _review.select(
+            "saos_id", "verdict", "extracted_total_pln", "expected_total_pln", "part").iter_rows():
+        if _expected in _outside:
+            _outside[_expected] += 1
+            continue
+        _tip = f"SAOS {_id} ({_part}): odczytano {float(_extracted):,.0f} zł, prawidłowo {float(_expected):,.0f} zł".replace(",", " ")
+        _points[_verdict].append((float(_extracted), float(_expected), _tip))
+    mo.vstack([
+        reviewed_text("8_intro", "mechanizmy selekcji i błędu pomiaru oraz kierunek, w którym mogą przesunąć wyniki."),
+        mo.md("#### 8.1. Kierunek błędów kwoty"),
+        amount_scatter("Kwota odczytana a prawidłowa (skala logarytmiczna; linia przerywana: zgodność)", [
+            ("poprawna", colors["blue"], _points["correct"]),
+            ("błędna", colors["orange"], _points["wrong"]),
+        ]),
+        mo.md(f"Poza wykresem: {_outside['none']} kwot w wyrokach bez nowego zasądzenia "
+              f"i {_outside['0']} kwot, które powinny wynosić 0 zł."),
+        reviewed_text("8_amount_errors", "w którą stronę błędy odczytu przesuwają kwoty i jak duże są."),
+        reviewed_text("8_inappropriate_uses", "do jakich pytań te dane się nie nadają i dlaczego."),
+    ])
+    return
+
+
+@app.cell
+def _(mo, open_dataset, overview_queries, pl, report_dataset):
+    """Run the overview of the chapter 4 dataset.
 
     args:
         mo: marimo UI and display functions.
         open_dataset: Local or S3 file validator and lazy scanner.
-        overview: Apply form.
         overview_queries: Lazy overview query builder.
         pl: Polars query API.
+        report_dataset: Chapter 4 dataset dropdown.
     returns:
         Lazy scan and selectable compact table for follow-up judgment inspection.
     """
-    mo.stop(overview.value is None)
+    mo.stop(not report_dataset.value)
     try:
-        path, dataset = open_dataset(overview.value["path"])
+        path, dataset = open_dataset(report_dataset.value)
         counts, sample, matching_ids = pl.collect_all(
-            overview_queries(dataset, overview.value), engine="streaming"
+            overview_queries(dataset), engine="streaming"
         )
     except Exception as error:
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
@@ -1132,16 +1878,15 @@ def _(mo, open_dataset, overview, overview_queries, pl):
         }
         </style>
         """),
-        mo.md("## Przegląd przefiltrowanych wyroków"),
+        mo.md("## Aneks. Przeglądarka wyroków\n### Przegląd wyroków zbioru do rozdziału 4"),
         mo.Html("<div class='dataset-path' style='min-width:0;max-width:100%'>"
                 + mo.plain_text(str(path)).text + "</div>"),
         mo.ui.table(counts.rename({
             "judgments": "wyroki", "missing_targets": "bez kwoty", "zero_targets": "kwota 0 zł",
             "matched_targets": "znaleziony fragment", "amounts_present": "kwota ustalona",
         }), selection=None),
-        mo.md(f"### Pasujące wyroki — strona {overview.value.get('page', 1)} "
-              f"z {max(1, (counts['judgments'][0] + int(overview.value.get('page_size', 50)) - 1) // int(overview.value.get('page_size', 50)))}"),
-        mo.md("Zmień **Stronę** lub **Wierszy na stronę** powyżej i kliknij **Zastosuj**. Wiersze są w kolejności z pliku."),
+        mo.md(f"**Pierwsze {sample.height} wyroków w kolejności z pliku.**"),
+        mo.md("Pozostałe wyroki otworzysz przyciskami **Poprzedni wyrok** i **Następny wyrok** albo przez ID poniżej."),
         mo.md("Widoczne są wszystkie zapisane kolumny; komórki z tekstem i JSON pokazują pierwsze 100 znaków. "
               "Zaznacz wiersz i kliknij **Pokaż wyrok** poniżej, aby zobaczyć całą treść."),
         judgment_table.style({"width": "100%", "max-width": "100%", "min-width": "0", "overflow-x": "auto"}),
@@ -1151,7 +1896,7 @@ def _(mo, open_dataset, overview, overview_queries, pl):
 
 @app.cell
 def _(dataset, judgment_table, mo, navigation_ids):
-    """Reset inspection state when filters or the selected table row change.
+    """Reset inspection state when the dataset or the selected table row changes.
 
     args:
         dataset: Lazy scan of the applied file.
@@ -1197,14 +1942,14 @@ def _(get_judgment_id, initial_judgment_id, mo, navigation_ids, set_judgment_id)
         on_click=lambda _: set_judgment_id(_next_id),
     )
     mo.vstack([
-        mo.md("## Podgląd wyroku\nZaznacz wiersz powyżej lub wpisz ID. "
-              "**Poprzedni wyrok** i **Następny wyrok** od razu otwierają sąsiednie przefiltrowane wyroki, także z innych stron tabeli."),
+        mo.md("### Podgląd wyroku\nZaznacz wiersz powyżej lub wpisz ID. "
+              "**Poprzedni wyrok** i **Następny wyrok** od razu otwierają sąsiednie wyroki w kolejności z pliku, także spoza tabeli."),
         mo.hstack([
             judgment,
             mo.vstack([previous_judgment, next_judgment], align="end"),
         ], align="end", justify="space-between", wrap=False),
-        mo.md(f"Wyrok {_position + 1} z {len(navigation_ids)} pasujących."
-              if _position is not None else "Ten wyrok nie pasuje do bieżących filtrów albo żaden wyrok nie pasuje."),
+        mo.md(f"Wyrok {_position + 1} z {len(navigation_ids)}."
+              if _position is not None else "Tego wyroku nie ma w wybranym zbiorze."),
     ])
     return judgment, next_judgment, previous_judgment
 
@@ -1251,7 +1996,7 @@ def _(dataset, escape, get_judgment_id, json, mo, pl):
         mo.stop(True, mo.callout(mo.plain_text(str(error)), kind="danger"))
 
     mo.vstack([
-        mo.md(f"### Wyrok {identifier}"),
+        mo.md(f"#### Wyrok {identifier}"),
         mo.json(row),
         mo.ui.tabs({
             label: mo.Html(

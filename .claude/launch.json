@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "data-report",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "AWS_PROFILE=saos-team",
+        ".venv/bin/marimo", "run", "data_report/data_report_nb.py",
+        "--headless", "--port", "2720",
+        "--", "--directory", "s3://saos-compensation-bucket-549048581262-eu-north-1-an/saos_team_aws"
+      ],
+      "port": 2720,
+      "autoPort": false
+    }
+  ]
+}
