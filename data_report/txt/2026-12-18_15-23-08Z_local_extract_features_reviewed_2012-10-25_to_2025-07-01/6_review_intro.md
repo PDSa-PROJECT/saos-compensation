@@ -1,5 +1,7 @@
 Od podrozdziału 6.3 analizowane są te same 100 wyroków po drugim kroku ekstrakcji: cechy wskazane przez Basal przejrzał model językowy Claude Sonnet, który mógł zachować cytat, zmienić go na inny fragment wyroku, dodać cytat tam, gdzie Basal go nie znalazł lub odrzucił, albo usunąć cytat. Cechą nadal może być wyłącznie dosłowny fragment wyroku z zapisaną pozycją w tekście, a zdania z kwotą pieniężną są wykluczone tak samo jak wcześniej (zob. 7.3).
 
+Recenzję przeprowadziły równolegle instancje modelu Claude Sonnet (z niskim poziomem rozumowania), z których każda dostała partię rekordów: treść wyroku, pytania zadane wcześniej Basalowi i wartości cech wskazane przez Basal. Instrukcja mówiła, że wartości z Basala często są błędne, i nakazywała je poprawić w ten sam sposób, w jaki odpowiada Basal: najkrótszym fragmentem oryginalnego tekstu, który odpowiada na pytanie, albo wartością pustą, gdy wyrok nie zawiera odpowiedzi. Model miał nie poprawiać na siłę wartości poprawnych lub prawie poprawnych i nie zapisywał uzasadnień swoich decyzji.
 
+Dwie cechy tej procedury mogą wpływać na wynik. Informacja, że Basal często się myli, mogła skłaniać model do częstszych zmian. Brak zapisanych uzasadnień sprawia natomiast, że poszczególnych poprawek nie da się odtworzyć bez ponownego przeczytania wyroku.
 
 Recenzja wyraźnie zwiększa kompletność cech (6.3) i liczbę dopuszczonych wyroków. Jej poprawności nie sprawdzono jeszcze ręcznie: zgodność dwóch modeli nie oznacza, że cytaty są trafne (zob. 7.2).
