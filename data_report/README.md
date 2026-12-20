@@ -13,4 +13,4 @@ Then click **Przeglądaj / odśwież**.
 
 ## Report descriptions
 
-Chart descriptions are Markdown files in `txt/<dataset file name without .parquet>/<topic>.md`; the folder name marks the dataset version whose numbers the text describes. A description is shown under its chart only when that dataset is applied; otherwise the notebook shows which file to write. Topics: `court_level`, `judgment_year`, `court_city`, `target_retention`, `target_quality_intro`.
+Chart descriptions are Markdown files in `txt/<dataset file name without .parquet>/<topic>.md`; the folder name marks the dataset version whose numbers the text describes. A description is shown under its chart only when that dataset is applied; otherwise the notebook shows which file to write. Topics: `court_level`, `judgment_year`, `court_city`, `target_retention`.

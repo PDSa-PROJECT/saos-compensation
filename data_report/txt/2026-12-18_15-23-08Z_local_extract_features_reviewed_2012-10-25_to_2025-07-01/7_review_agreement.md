@@ -1,5 +1,5 @@
-Recenzja przede wszystkim uzupełnia cechy, a rzadko podważa wybór Basala. Cytat dodany przez model językowy w miejscu, gdzie Basal nie miał przyjętego cytatu, to najczęstszy wynik dla każdej cechy: 57 opisów przyczyny, 69 opisów szkody i 52 opisy ograniczeń. Cytat usunięty przez recenzję zdarza się tylko 6 razy na 300 porównań.
+Recenzja przede wszystkim uzupełnia cechy i rzadko podważa wybór Basala. Dla każdej cechy najczęstszym wynikiem jest cytat dodany przez model językowy tam, gdzie Basal nie miał przyjętego cytatu: 57 opisów przyczyny, 69 opisów szkody i 52 opisy ograniczeń. Recenzja usunęła cytat tylko w 6 z 300 porównań.
 
-Tam, gdzie oba modele podały cytat, zgadzają się mniej więcej w połowie przypadków: identyczny cytat ma 17 z 31 opisów przyczyny, 10 z 19 opisów szkody i 5 z 11 opisów ograniczeń. Pozostałe cytaty recenzja zamieniła na inny fragment wyroku.
+W przypadkach, w których oba modele podały cytat, ich wybór jest zgodny mniej więcej w połowie: identyczny cytat ma 17 z 31 opisów przyczyny, 10 z 19 opisów szkody i 5 z 11 opisów ograniczeń. Pozostałe cytaty recenzja zastąpiła innym fragmentem wyroku.
 
-Duża liczba dodanych cytatów sugeruje, że kontrola stosowana przez Basal była zbyt surowa (zob. 5.2). Wykres pokazuje jednak tylko zgodność dwóch modeli, a nie trafność cytatów. Czy dodane i zmienione cytaty są poprawne, trzeba sprawdzić ręcznie na próbie.
+Duża liczba dodanych cytatów wskazuje, że kontrola stosowana przez Basal była zbyt restrykcyjna (zob. 5.2). Wykres przedstawia jednak wyłącznie zgodność dwóch modeli; trafność dodanych i zmienionych cytatów wymaga ręcznej weryfikacji na próbie.

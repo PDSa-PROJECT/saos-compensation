@@ -1052,56 +1052,6 @@ def _(colors, format_count, has_targets, line_chart, mo, pl, plain_table, report
 
 
 @app.cell
-def _(accuracy_chart, has_targets, mo, pl, plain_table, report_text):
-    """Summarise the saved target-quality review from the report assets once a dataset is applied.
-
-    args:
-        plain_table: Plain HTML table renderer.
-        accuracy_chart: Share-with-interval renderer.
-        has_targets: Whether the applied dataset contains target search results; absent until a dataset is applied.
-        mo: marimo UI, display functions and notebook directory.
-        pl: Polars query API.
-        report_text: Description loader for the applied dataset.
-    returns:
-        None.
-    """
-    mo.stop(not has_targets, mo.vstack([
-        mo.md("#### 4.7. Jakość ustalonej kwoty"),
-        mo.callout(mo.md("Ocena jakości dotyczy zbioru **find_targets**; wybrany zbiór nie ma jeszcze wyszukanych kwot."),
-                   kind="info"),
-    ]))
-    # The review was prepared once for the 2026-12-12 find_targets dataset and is only read here.
-    _review = pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
-    _sampled = _review.filter(pl.col("sample") == "random")
-    _random = _sampled.filter(pl.col("verdict") != "uncertain")
-
-    _parts = (_random.group_by("part").agg(
-        pl.len().alias("ocenione"), (pl.col("verdict") == "correct").sum().alias("poprawne"))
-        .sort("part"))
-    _verdicts = {"correct": "poprawna", "wrong": "błędna", "uncertain": "niepewna"}
-    _table = _sampled.select(
-        pl.col("verdict").replace(_verdicts).alias("ocena"),
-        pl.col("saos_id").alias("SAOS ID"),
-        pl.col("part").alias("część wyroku"),
-        pl.col("excerpt").alias("fragment wskazujący kwotę"),
-        pl.col("extracted_total_pln").alias("odczytana kwota (zł)"),
-        pl.col("expected_total_pln").alias("prawidłowa kwota (zł)"),
-        pl.col("comment").alias("uwagi"),
-    )
-    _correct = int((_random["verdict"] == "correct").sum())
-    mo.vstack([
-        mo.md("#### 4.7. Jakość ustalonej kwoty"),
-        report_text("target_quality_intro", "skąd pochodzi ocena (plik `assets/target_quality_review.csv`), "
-                    "jak ją przeprowadzono i jaki jest ogólny wynik."),
-        accuracy_chart("Odsetek poprawnych kwot w losowej próbie (słupki błędu: 95-procentowy przedział ufności Wilsona)",
-                       [*[(part, correct, total) for part, total, correct in _parts.iter_rows()],
-                        ("razem", _correct, _random.height)]),
-        mo.accordion({"Ocenione kwoty": plain_table(_table)}),
-    ])
-    return
-
-
-@app.cell
 def _(mo, report_rows, report_text):
     """Close chapter 4 with coverage against court statistics and the population statement.
 
@@ -1114,9 +1064,9 @@ def _(mo, report_rows, report_text):
     """
     mo.stop(report_rows is None)
     mo.vstack([
-        mo.md("#### 4.8. Pokrycie względem statystyk sądowych"),
+        mo.md("#### 4.7. Pokrycie względem statystyk sądowych"),
         report_text("coverage", "jaką część populacji docelowej obejmuje zbiór, a jeśli nie da się tego policzyć, czego nie można ustalić i dlaczego."),
-        mo.md("#### 4.9. Populacja, której dotyczą wnioski"),
+        mo.md("#### 4.8. Populacja, której dotyczą wnioski"),
         report_text("population_statement", "jedno zdanie o tym, jakiej populacji dotyczą wnioski."),
     ])
     return
@@ -1925,7 +1875,7 @@ def _(mo):
 
 @app.cell
 def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, reviewed_text, stacked_bar_chart, text_fields):
-    """Compare Basal and reviewed quotes, amount correctness across groups and the checks of saved evidence.
+    """Compare Basal and reviewed quotes, amount correctness across judgment parts and groups, and the checks of saved evidence.
 
     args:
         plain_table: Plain HTML table renderer.
@@ -1972,11 +1922,15 @@ def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, re
     _review = pl.read_csv(mo.notebook_dir() / "assets" / "target_quality_review.csv", infer_schema=False)
     _verdicts = {int(_id): _verdict for _id, _verdict in _review.select("saos_id", "verdict").iter_rows()
                  if _verdict != "uncertain"}
-    _groups = [("Sąd rejonowy", lambda row: row["court_type"] == "DISTRICT"),
+    _parts = {int(_id): _part for _id, _part in _review.select("saos_id", "part").iter_rows()}
+    _groups = [("Sentencja", lambda row: _parts.get(row["saos_id"]) == "sentencja"),
+               ("Uzasadnienie", lambda row: _parts.get(row["saos_id"]) == "uzasadnienie"),
+               ("Sąd rejonowy", lambda row: row["court_type"] == "DISTRICT"),
                ("Sąd okręgowy", lambda row: row["court_type"] == "REGIONAL"),
                ("Sąd apelacyjny", lambda row: row["court_type"] == "APPEAL"),
                ("I instancja", lambda row: row["instance"] == "pierwsza"),
-               ("II instancja", lambda row: row["instance"] == "druga")]
+               ("II instancja", lambda row: row["instance"] == "druga"),
+               ("Razem", lambda row: True)]
     _accuracy = []
     for _label, _member in _groups:
         _decided = [_verdicts[_row["saos_id"]] for _row in reviewed_rows if _row["saos_id"] in _verdicts and _member(_row)]
@@ -2005,12 +1959,23 @@ def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, re
         "Basal": [str(_value) for _value in _checks([_before for _before, _ in _pairs])],
         "po recenzji": [str(_value) for _value in _checks([_after for _, _after in _pairs])],
     })
+    _ids = {_row["saos_id"] for _row in reviewed_rows}
+    _review_table = _review.filter(pl.col("saos_id").cast(pl.Int64).is_in(list(_ids))).select(
+        pl.col("verdict").replace({"correct": "poprawna", "wrong": "błędna", "uncertain": "niepewna"}).alias("ocena"),
+        pl.col("saos_id").alias("SAOS ID"),
+        pl.col("part").alias("część wyroku"),
+        pl.col("excerpt").alias("fragment wskazujący kwotę"),
+        pl.col("extracted_total_pln").alias("odczytana kwota (zł)"),
+        pl.col("expected_total_pln").alias("prawidłowa kwota (zł)"),
+        pl.col("comment").alias("uwagi"),
+    )
     # Amount measurement comes first, followed only by the text features.
     mo.vstack([
         reviewed_text("7_intro", "definicje zmiennych, sposób ich odczytu i części wyroku, z których pochodzą."),
         mo.md("#### 7.1. Poprawność kwot"),
         accuracy_chart("Odsetek poprawnych kwot według grupy wyroków (słupki błędu: 95-procentowy przedział ufności Wilsona)", _accuracy)
         if _accuracy else mo.md("*Ocena ręczna kwot nie obejmuje wyroków z wybranego zbioru.*"),
+        mo.accordion({"Ocenione kwoty": plain_table(_review_table)}),
         reviewed_text("7_amount_accuracy", "w których grupach wyroków odczyt kwoty jest najmniej trafny."),
         mo.md("#### 7.2. Cechy tekstowe: Basal a recenzja"),
         stacked_bar_chart("Cechy tekstowe: Basal a recenzja modelem językowym", _rows, _agreement),
@@ -2076,6 +2041,27 @@ def _(amount_scatter, colors, mo, pl, reviewed_rows, reviewed_text):
         reviewed_text("8_amount_errors", "w którą stronę błędy odczytu przesuwają kwoty i jak duże są."),
         reviewed_text("8_inappropriate_uses", "do jakich pytań te dane się nie nadają i dlaczego."),
     ])
+    return
+
+
+@app.cell
+def _(mo):
+    """Close the report with each author's contribution.
+
+    args:
+        mo: marimo Markdown renderer.
+    returns:
+        Rendered report section.
+    """
+    mo.md(r"""
+## Podział pracy
+
+| Osoba | Zakres prac |
+|---|---|
+| Michał Siniarski | pomysł pracy, research i dobór narzędzi, prototypowanie pipeline'u do pobierania i przetwarzania danych, raport danych – rozdziały 1–4 |
+| Marcin Brzykcy | przerobienie pipeline'u do ostatecznej, zoptymalizowanej postaci, debugowanie pipeline'u, pobranie i przetworzenie danych, konfiguracja inferencji na klastrze Rysy |
+| Magdalena Lemańczyk | raport danych – rozdziały 5–8 |
+""")
     return
 
 
