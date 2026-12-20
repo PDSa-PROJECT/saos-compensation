@@ -1,3 +1,0 @@
-Kontrole automatyczne potwierdzają, że wszystkie zapisane cytaty są dosłownymi fragmentami wyroku: każdy z 67 cytatów Basala i 239 cytatów po recenzji odpowiada dokładnie tekstowi wyroku w zapisanych pozycjach start/end. Żaden cytat nie zawiera kwoty pieniężnej, kwota nie trafia więc do cech bezpośrednio. Sentencję wyodrębniono we wszystkich 100 wyrokach, a uzasadnienie w 96.
-
-Kontrole nie rozstrzygają natomiast, czy cytat odpowiada na pytanie o daną cechę i dotyczy osoby dochodzącej roszczenia, ani czy opis krzywdy pośrednio nie ujawnia rozstrzygnięcia, np. przez ocenę sądu, że krzywda była „znaczna”. Wyniki dotyczą ponadto wyłącznie próby 100 wyroków z dodatnią kwotą, w której udział wyroków apelacyjnych jest mniejszy niż w całym zbiorze (zob. rozdz. 5).

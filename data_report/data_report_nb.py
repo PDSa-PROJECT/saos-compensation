@@ -1204,7 +1204,7 @@ def _(escape, mo):
 
 @app.cell
 def _(json, mo, pl, scan_dataset):
-    """Define a cached reader of extracted features with their review outcomes and quote checks.
+    """Define a cached reader of extracted features with their review outcomes.
 
     args:
         json: Feature JSON decoder.
@@ -1214,8 +1214,6 @@ def _(json, mo, pl, scan_dataset):
     returns:
         Feature row loader and the Polish labels of the text features.
     """
-    import re as _re
-
     text_fields = {"cause": "przyczyna szkody", "damage": "szkoda", "limitations": "ograniczenia"}
     # Saved statuses are English pipeline values; the first matching prefix sets the displayed outcome and reason.
     _status_reasons = [
@@ -1230,7 +1228,6 @@ def _(json, mo, pl, scan_dataset):
         ("best candidate rejected: field relevance", "odrzucony", "fragment nie odpowiada na pytanie"),
     ]
     _missing_values = {"", "brak informacji", "not_available", "nieustalona"}
-    _money = _re.compile(r"\d\s*(zł|złotych|PLN)", _re.IGNORECASE)
 
     def status_reason(status):
         """Map a saved field status to its outcome category and readable reason.
@@ -1259,7 +1256,7 @@ def _(json, mo, pl, scan_dataset):
 
     @mo.cache
     def load_feature_rows(location):
-        """Read one row per judgment with decoded feature values, outcomes and quote checks.
+        """Read one row per judgment with decoded feature values and outcomes.
 
         args:
             location: Exact path or S3 URI of an extract_features dataset.
@@ -1267,25 +1264,17 @@ def _(json, mo, pl, scan_dataset):
             Judgment dictionaries in stored order.
         """
         frame = scan_dataset(location).select(
-            pl.col("saos_id"), pl.col("eligible"), pl.col("features_json"), pl.col("judgment_text"),
+            pl.col("saos_id"), pl.col("eligible"), pl.col("features_json"),
             pl.col("target_total_pln").cast(pl.Float64).alias("target"),
-            pl.col("ruling_text").is_not_null().alias("has_ruling"),
-            pl.col("reasoning_text").is_not_null().alias("has_reasoning"),
             pl.col("selected_record_json").str.json_path_match("$.division.court.type").alias("court_type"),
         ).collect(engine="streaming")
         rows = []
         for row in frame.iter_rows(named=True):
             saved = json.loads(row.pop("features_json") or "{}")
-            text = row.pop("judgment_text") or ""
             values, statuses = saved.get("features") or {}, saved.get("field_status") or {}
             row["values"] = {field: present(values.get(field)) for field in text_fields}
             row["outcomes"] = {field: status_reason(statuses.get(field)) for field in text_fields}
             row["instance"] = present(values.get("instance", saved.get("instance")))
-            # Evidence offsets refer to the full judgment text, so an exact slice confirms the quote.
-            row["quotes"] = [
-                {"matches": text[quote["start"]:quote["end"]] == quote["text"], "money": bool(_money.search(quote["text"]))}
-                for field in text_fields for quote in (saved.get("evidence") or {}).get(field) or []
-            ]
             rows.append(row)
         return rows
 
@@ -1875,7 +1864,7 @@ def _(mo):
 
 @app.cell
 def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, reviewed_text, stacked_bar_chart, text_fields):
-    """Compare Basal and reviewed quotes, amount correctness across judgment parts and groups, and the checks of saved evidence.
+    """Compare amount correctness across judgment parts and groups, and Basal against reviewed quotes.
 
     args:
         plain_table: Plain HTML table renderer.
@@ -1937,28 +1926,6 @@ def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, re
         if _decided:
             _accuracy.append((_label, _decided.count("correct"), len(_decided)))
 
-    def _checks(rows):
-        """Summarise quote and section availability checks for one dataset.
-
-        args:
-            rows: Judgment rows of one dataset.
-        returns:
-            Display values in check order.
-        """
-        _quotes = [_quote for _row in rows for _quote in _row["quotes"]]
-        _share = lambda count, total: f"{count} z {total} ({100 * count / total:.0f}%)" if total else "—"
-        return [len(_quotes), _share(sum(_q["matches"] for _q in _quotes), len(_quotes)),
-                _share(sum(_q["money"] for _q in _quotes), len(_quotes)),
-                _share(sum(_row["has_ruling"] for _row in rows), len(rows)),
-                _share(sum(_row["has_reasoning"] for _row in rows), len(rows))]
-
-    _check_table = pl.DataFrame({
-        "kontrola": ["cytaty zapisane jako cechy", "cytat zgodny z tekstem wyroku (pozycje start/end)",
-                     "cytat zawiera kwotę pieniężną", "wyrok z wyodrębnioną sentencją",
-                     "wyrok z wyodrębnionym uzasadnieniem"],
-        "Basal": [str(_value) for _value in _checks([_before for _before, _ in _pairs])],
-        "po recenzji": [str(_value) for _value in _checks([_after for _, _after in _pairs])],
-    })
     _ids = {_row["saos_id"] for _row in reviewed_rows}
     _review_table = _review.filter(pl.col("saos_id").cast(pl.Int64).is_in(list(_ids))).select(
         pl.col("verdict").replace({"correct": "poprawna", "wrong": "błędna", "uncertain": "niepewna"}).alias("ocena"),
@@ -1980,9 +1947,6 @@ def _(accuracy_chart, basal_rows, colors, mo, pl, plain_table, reviewed_rows, re
         mo.md("#### 7.2. Cechy tekstowe: Basal a recenzja"),
         stacked_bar_chart("Cechy tekstowe: Basal a recenzja modelem językowym", _rows, _agreement),
         reviewed_text("7_review_agreement", "na ile recenzja potwierdza, zmienia lub uzupełnia cytaty wskazane przez Basal."),
-        mo.md("#### 7.3. Kontrole cytatów i części wyroku"),
-        plain_table(_check_table),
-        reviewed_text("7_quote_checks", "co potwierdzają kontrole cytatów i czego jeszcze nie sprawdzono."),
     ])
     return
 
