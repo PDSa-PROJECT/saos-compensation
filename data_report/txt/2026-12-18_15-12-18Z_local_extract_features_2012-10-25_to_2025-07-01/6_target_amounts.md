@@ -1,0 +1,5 @@
+Kwoty w próbie wynoszą od 100 zł do ok. 356 tys. zł. Prawie połowa (47 wyroków) nie przekracza 20 tys. zł, a co szósta przekracza 100 tys. zł. Rozkład jest silnie prawoskośny: przedziały na wykresie są coraz szersze, a mimo to wyroków w kolejnych przedziałach powyżej 50 tys. zł nie ubywa szybko.
+
+Najniższe kwoty, od 100 do kilku tysięcy złotych, to w dużej części nawiązki i obowiązki naprawienia szkody orzekane w sprawach karnych, a wszystkie kwoty powyżej 100 tys. zł pochodzą z wyroków cywilnych. Zmienna celu łączy więc świadczenia z dwóch różnych rodzajów postępowań.
+
+Dla modelu wynikają z tego trzy wnioski. Pierwiastek błędu średniokwadratowego (RMSE) będzie zdominowany przez nieliczne wysokie kwoty, dlatego model warto uczyć na logarytmie kwoty i podawać także błąd względny. Rodzaj postępowania (karne albo cywilne) powinien być cechą modelu albo podstawą do osobnych modeli. Wreszcie część wysokich kwot obejmuje kilka świadczeń dla kilku osób (zob. 7.1), więc kwota na jednego uprawnionego może być lepszą zmienną celu niż suma.

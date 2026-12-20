@@ -1,0 +1,1 @@
+Po ekstrakcji samym modelem Basal 56 ze 100 wyroków nie ma żadnej cechy tekstowej, 28 ma jedną, 9 dwie, a tylko 7 wszystkie trzy. Model uczony na tak odczytanych cechach dostawałby dla większości wyroków puste opisy, więc jego prognozy opierałyby się głównie na metadanych sądu i roku. To kolejny argument za recenzją cech opisaną w 6.3.

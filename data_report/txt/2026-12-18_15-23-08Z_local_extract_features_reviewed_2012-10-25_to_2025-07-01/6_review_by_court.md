@@ -1,0 +1,3 @@
+Recenzja poprawia dopuszczenie na wszystkich szczeblach: w sądach rejonowych z 27% do 89% (40 z 45 wyroków), w okręgowych z 19% do 91% (39 z 43), a w apelacyjnych z 8% do 75% (9 z 12). Wyroki sądów apelacyjnych mają najniższy odsetek dopuszczenia zarówno przed recenzją, jak i po niej. Prawdopodobnie wynika to z tego, że sąd odwoławczy często nie opisuje faktów od nowa, tylko odwołuje się do ustaleń sądu pierwszej instancji.
+
+Różnicę trzeba traktować ostrożnie, bo w próbie jest tylko 12 wyroków apelacyjnych. Jeżeli jednak się potwierdzi, filtr opisu szkody będzie usuwał wyroki apelacyjne częściej niż pozostałe i zmieni skład zbioru, a nie tylko jego liczebność.

@@ -1,0 +1,5 @@
+Basal przyjmuje opis przyczyny szkody w 34 wyrokach, opis szkody w 21, a opis ograniczeń w 12. Dla przyczyny i szkody częściej odrzuca wskazany fragment, niż go w ogóle nie znajduje: odrzucenia dotyczą 44 i 52 wyroków, a brak fragmentu 22 i 27. Wszystkie przyjęte opisy mają przy tym status „przyjęty z niską pewnością”; żaden nie uzyskał najwyższej oceny.
+
+Najczęstsze powody odrzucenia to fragment, który nie odpowiada na pytanie (20 opisów przyczyny, 14 opisów szkody), oraz niska pewność albo brak pewności, że fragment opisuje fakty, a nie np. stanowisko strony (łącznie 20 opisów przyczyny i 26 opisów szkody). Dziesięć opisów szkody odrzucono, bo zdanie zawiera kwotę pieniężną: sądy często opisują krzywdę w tym samym zdaniu co kwotę, a reguła chroniąca przed wyciekiem informacji o wyniku usuwa wtedy cały fragment. Ryzyko ujawnienia wyniku sprawy było powodem odrzucenia tylko w 8 przypadkach.
+
+Ograniczeń nie znaleziono w 70 wyrokach. Sądy rzadko opisują wprost, jakie czynności stały się dla poszkodowanego utrudnione albo niemożliwe, więc ta cecha będzie w większości wyroków pusta niezależnie od jakości ekstrakcji.

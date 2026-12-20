@@ -1,0 +1,7 @@
+Spośród 99 ocenionych kwot 24 są błędne, a błędy idą w obu kierunkach i są duże.
+
+- **Zaniżenie (10 wyroków).** W 6 z nich procedura bierze tylko jedną z kilku kwot, gdy sąd zasądza kilka świadczeń albo przyznaje je kilku osobom. W pozostałych bierze kwotę z innego fragmentu, np. żądanie strony albo podstawę naliczania odsetek. W połowie tych wyroków odczytana kwota jest niższa niż połowa prawidłowej, a w skrajnym przypadku wynosi 100 zł zamiast 7 600 zł. Te błędy pochodzą po równo z sentencji i z uzasadnienia.
+- **Zawyżenie (5 wyroków).** Procedura bierze kwotę z wyroku pierwszej instancji, którą sąd odwoławczy obniżył, albo kwotę żądaną, albo dolicza koszty procesu. Odczytana kwota jest wtedy wyższa o 5% do ponad trzech razy.
+- **Kwota tam, gdzie jej nie powinno być (9 wyroków).** W 6 wyrokach sąd odwoławczy nie zasądził nowej kwoty, a w 3 oddalił powództwo w całości, więc prawidłowa kwota wynosi 0 zł. Procedura przypisała im kwotę dodatnią z uzasadnienia. Te wyroki nie są widoczne na wykresie.
+
+Kwoty zawyżone i przypisane niesłusznie pochodzą prawie wyłącznie z uzasadnienia (13 z 14 przypadków) i dotyczą głównie wyroków sądów odwoławczych. Wypełniają one zbiór kwotami z wcześniejszego etapu sprawy. Ponieważ błędy są rzędu kilkudziesięciu procent i więcej, a nie drobnym szumem, mogą znacząco zwiększyć błąd modelu. Ograniczenie odczytu do sentencji i sumowanie wszystkich świadczeń głównych powinno usunąć większość z nich (por. 91% poprawnych kwot z sentencji w 4.7).
