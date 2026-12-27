@@ -3,6 +3,8 @@
 import json
 import re
 from datetime import date
+from itertools import batched
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -143,9 +145,35 @@ def write_rows(path, rows, *, metadata=None):
     returns:
         None.
     """
-    rows = list(rows)
+    schema = SCHEMA
+    if metadata is not None:
+        schema = schema.with_metadata({
+            b"saos.provenance": json.dumps(
+                metadata, ensure_ascii=False, allow_nan=False, sort_keys=True
+            ).encode("utf-8")
+        })
     seen = set()
-    for row in rows:
+    output = open(path, "xb")
+    try:
+        with output, pq.ParquetWriter(output, schema) as writer:
+            for batch in batched(rows, 128):
+                _validate_row_batch(batch, seen)
+                writer.write_table(pa.Table.from_pylist(batch, schema=schema))
+    except BaseException:
+        Path(path).unlink(missing_ok=True)
+        raise
+
+
+def _validate_row_batch(batch, seen):
+    """Validate complete rows and preserve ID uniqueness across batches.
+
+    args:
+        batch: One bounded group of rows to serialize.
+        seen: Set of IDs already checked for this output.
+    returns:
+        None.
+    """
+    for row in batch:
         identifier = row.get("saos_id")
         if type(identifier) is not int or identifier <= 0 or identifier >= 2**63 or identifier in seen:
             raise ValueError("Invalid or duplicate SAOS ID")
@@ -158,15 +186,6 @@ def write_rows(path, rows, *, metadata=None):
             raise ValueError("Judgment sections do not match the full text")
         if row["selected_record_json"] is not None:
             selected_record(row)
-    schema = SCHEMA
-    if metadata is not None:
-        schema = schema.with_metadata({
-            b"saos.provenance": json.dumps(
-                metadata, ensure_ascii=False, allow_nan=False, sort_keys=True
-            ).encode("utf-8")
-        })
-    with open(path, "xb") as output:
-        pq.write_table(pa.Table.from_pylist(rows, schema=schema), output)
 
 
 def read_rows(path):

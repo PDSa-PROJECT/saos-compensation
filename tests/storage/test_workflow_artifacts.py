@@ -224,9 +224,16 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
             "selected_phrases": ["zadośćuczynienie"], "max_records": 4, "timeout": 12.0,
             "drop_rejected": False,
         }
-        monkeypatch.setattr(module, "collect_case_rows", lambda *args: [])
+        materializer.artifact_store = SimpleNamespace(path=str(tmp_path), open=open)
+        output_metadata = {}
+        context.add_output_metadata = output_metadata.update
+        monkeypatch.setattr(module, "get_step_context", lambda: context)
+        monkeypatch.setattr(module, "collect_case_rows", lambda *args, **kwargs: [])
         reference = module.collect_cases_step.entrypoint(**parameters)
         parameters.pop("timeout")
+        assert output_metadata["failed_judgments"] == 0
+        assert output_metadata["collection_id"]
+        parameters.update(output_metadata)
     else:
         config = load_config()
         config["unrelated_secret"] = "must-not-be-saved"

@@ -176,6 +176,8 @@ def _(dataset_footer, datetime, json, timezone):
                 bounds = f" | judgments {parameters['start_date']} to {parameters['end_date']}"
             label = (f"{created.astimezone(timezone.utc):%Y-%m-%d %H:%M:%S} UTC{time_note}"
                      f" | {storage} | {stage} | {footer.num_rows:,} rows{bounds}")
+            if failures := provenance.get("parameters", {}).get("failed_judgments"):
+                label += f" | incomplete: {failures} failed"
             return created.timestamp(), label
         except Exception as error:
             return modified.timestamp(), f"{modified:%Y-%m-%d %H:%M:%S} UTC | {storage} | {stage} | unreadable: {error}"

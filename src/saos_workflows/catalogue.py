@@ -46,6 +46,8 @@ def list_stage_datasets(stage):
                     created = created.replace(tzinfo=timezone.utc)
                 storage = reference.uri.split("://", 1)[0] if "://" in reference.uri else "local"
                 label = f"{created.astimezone(timezone.utc):%Y-%m-%d %H:%M:%S} UTC | {storage} | {stage} | {footer.num_rows:,} rows"
+                if failures := provenance.get("parameters", {}).get("failed_judgments"):
+                    label += f" | incomplete: {failures} failed"
                 parameters = provenance.get("judgment_date_range") or provenance.get("parameters", {})
                 if parameters.get("start_date") and parameters.get("end_date"):
                     label += f" | judgments {parameters['start_date']} to {parameters['end_date']}"

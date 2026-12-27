@@ -62,7 +62,10 @@ def fetch_json(url, directory=None, session=None, timeout=30):
         raw = response.content
         content_type = response.headers.get("Content-Type", "")
         if response.status_code != 200 or "json" not in content_type:
-            raise ValueError(f"Unexpected JSON response: {url}")
+            raise ValueError(
+                f"Unexpected JSON response: {url} (HTTP {response.status_code}, "
+                f"Content-Type: {content_type or '<missing>'}, final URL: {getattr(response, 'url', None) or url})"
+            )
     if directory is not None:
         key = hashlib.sha256(url.encode()).hexdigest()
         path = Path(directory) / f"{key}.json"
