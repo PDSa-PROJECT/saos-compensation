@@ -1,6 +1,7 @@
 """Fixed preprocessing rules, independent of model feature selection."""
 
 TEXT_FIELDS = ("cause", "damage", "limitations")
+MISSING_TEXT = (None, "not_available", "brak informacji")
 FIELD_RULES = {
     "court_type": {"type": "categorical", "unknown": "ignore"},
     "judgment_year": {"type": "numeric", "transform": "year_digits", "scaling": "none", "missing": "error"},
