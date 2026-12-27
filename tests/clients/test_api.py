@@ -322,3 +322,35 @@ def test_detail_empty_text_opt_in_preserves_envelope_validation(monkeypatch, dat
     else:
         with pytest.raises(ValueError, match="Invalid full judgment response: 403892"):
             api.fetch_judgment(403892, allow_empty_text=True)
+
+
+@pytest.mark.parametrize("payload, expected", [
+    ({"results": [{"values": [{"year": "2024", "val": 103.6}, {"year": "2025", "val": 103.6}]}]},
+     {2024: 103.6, 2025: 103.6}),
+    ({"results": []}, None),
+    ({"results": [{"values": []}]}, None),
+    ({"results": [{"values": [{"year": "2025", "val": 3.6}]}]}, None),
+])
+def test_annual_cpi_response_is_validated(monkeypatch, payload, expected):
+    """Parse yearly indices and reject empty, malformed or percentage-change responses.
+
+    args:
+        monkeypatch: Scoped HTTP replacement.
+        payload: Decoded GUS response.
+        expected: Parsed table, or None when the response is invalid.
+
+    returns:
+        None.
+    """
+    from unittest.mock import MagicMock
+
+    from saos_dataset.clients import api
+
+    response = MagicMock()
+    response.__enter__.return_value.json.return_value = payload
+    monkeypatch.setattr(api.requests, "get", lambda *args, **kwargs: response)
+    if expected is None:
+        with pytest.raises(ValueError, match="GUS returned"):
+            api.fetch_annual_cpi()
+    else:
+        assert api.fetch_annual_cpi() == expected

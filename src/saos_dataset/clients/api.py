@@ -1,4 +1,4 @@
-"""HTTP sessions, SAOS response parsing and external locality downloads."""
+"""HTTP sessions, SAOS response parsing and external locality and price-index downloads."""
 
 import hashlib
 import json
@@ -11,6 +11,8 @@ from saos_dataset.storage.files import write_bytes, write_json
 
 BASE_URL = "https://www.saos.org.pl/api"
 LOCALITIES_URL = "https://opendata.geoportal.gov.pl/bdot10k/schemat2021/GPKG/OT_ADMS_P.gpkg"
+# Variable 217230: consumer prices in total, previous year = 100; unit level 0 is the whole country.
+CPI_URL = "https://bdl.stat.gov.pl/api/v1/data/by-variable/217230?unit-level=0&format=json&page-size=100"
 
 
 def open_session():
@@ -37,6 +39,29 @@ def fetch_localities(timeout=30):
     with requests.get(LOCALITIES_URL, timeout=timeout) as response:
         response.raise_for_status()
         return response.content
+
+
+def fetch_annual_cpi(timeout=30):
+    """Download the Polish annual consumer price index from the GUS Local Data Bank.
+
+    args:
+        timeout: Connection/read timeout in seconds.
+
+    returns:
+        Mapping from year to its price index, with the previous year equal to 100.
+    """
+    with requests.get(CPI_URL, headers={"Accept": "application/json"}, timeout=timeout) as response:
+        response.raise_for_status()
+        payload = response.json()
+    try:
+        [country] = payload["results"]
+        table = {int(row["year"]): float(row["val"]) for row in country["values"]}
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError("GUS returned an unexpected CPI response") from error
+    # An index near zero or a plain percentage change would silently distort every amount.
+    if not table or any(not 50 < value < 1000 for value in table.values()):
+        raise ValueError("GUS returned invalid CPI values")
+    return table
 
 
 def fetch_json(url, directory=None, session=None, timeout=30):
