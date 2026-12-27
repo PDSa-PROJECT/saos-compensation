@@ -5,7 +5,7 @@ import pytest
 
 from saos_dataset.preprocessing import FeaturePreprocessor, ModelInputPreprocessor
 
-SETTINGS = {"feature_fields": ["cause", "injured_party_count", "damage", "instance"]}
+SETTINGS = {"feature_fields": ["cause", "injured_party_count", "damage", "instance"], "pca_components": 2}
 TRAIN = [{"cause": f"przyczyna {index}", "damage": f"szkoda {index}", "injured_party_count": index + 1,
           "instance": "pierwsza", "total": 10000} for index in range(4)]
 IDS = ["1", "2", "3", "4"]
@@ -44,7 +44,7 @@ def test_tabular_only_and_text_only_inputs(encoder, text_settings, fields, width
     returns:
         None.
     """
-    model = ModelInputPreprocessor().fit(TRAIN, {"feature_fields": fields}, text_settings)
+    model = ModelInputPreprocessor().fit(TRAIN, {"feature_fields": fields, "pca_components": 2}, text_settings)
     assert model.transform(TRAIN, IDS)["X"].shape == (4, width)
     assert bool(encoder) == (fields == ["cause"])
     with pytest.raises(ValueError, match="sample IDs"):
@@ -69,7 +69,9 @@ def test_saved_state_transforms_new_records_without_targets(encoder, text_settin
     new = [{"cause": "nowa przyczyna", "damage": None, "injured_party_count": 1, "instance": "druga"}]
     np.testing.assert_array_equal(restored.transform(new, ["n"])["X"], model.transform(new, ["n"])["X"])
     with pytest.raises(ValueError, match="field order"):
-        ModelInputPreprocessor.load(path, settings={"feature_fields": SETTINGS["feature_fields"][::-1]})
+        ModelInputPreprocessor.load(path, settings={**SETTINGS, "feature_fields": SETTINGS["feature_fields"][::-1]})
+    with pytest.raises(ValueError, match="pca_components"):
+        ModelInputPreprocessor.load(path, settings={**SETTINGS, "pca_components": 0})
     with pytest.raises(ValueError, match="text feature settings"):
         ModelInputPreprocessor.load(path, text_settings={**text_settings, "revision": "other"})
     FeaturePreprocessor().fit(TRAIN, SETTINGS).save(path)

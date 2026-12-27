@@ -8,3 +8,4 @@ feature_fields:
 - court_type
 - instance
 - court_locality_size
+pca_components: 32 # Columns kept per text field, fitted on training data; 0 keeps the full vectors.

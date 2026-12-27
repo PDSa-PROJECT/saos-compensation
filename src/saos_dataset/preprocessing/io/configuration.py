@@ -8,14 +8,17 @@ from saos_dataset.preprocessing.settings import PreprocessingSettings, TextFeatu
 
 
 def validate_config(settings):
-    """Validate feature selection without accepting preprocessing overrides.
+    """Validate feature selection without accepting other preprocessing overrides.
 
     args:
-        settings: Mapping containing only feature_fields, an ordered name list.
+        settings: Mapping with feature_fields, an ordered name list, and optional
+            pca_components; omitting it keeps full text vectors.
 
     returns:
         Independent validated feature selection.
     """
+    if isinstance(settings, dict):
+        settings = {"pca_components": 0, **settings}
     return PreprocessingSettings.from_mapping(settings).model_dump()
 
 
@@ -35,22 +38,22 @@ def validate_scaling(settings):
 
 
 def load_config(path):
-    """Read the ordered model feature allowlist from YAML.
+    """Read the model feature allowlist and text block size from YAML.
 
     args:
         path: Model input YAML path.
 
     returns:
-        Validated feature selection without transformation settings.
+        Validated feature_fields and pca_components.
     """
     return validate_config(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
 
 
 def validate_text_config(settings):
-    """Validate the encoder identity and reduction size for text predictors.
+    """Validate the encoder identity for text predictors.
 
     args:
-        settings: Mapping with model, revision, max_length and pca_components.
+        settings: Mapping with model, revision and max_length.
 
     returns:
         Independent validated mapping.

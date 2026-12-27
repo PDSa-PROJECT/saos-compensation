@@ -19,7 +19,7 @@ def test_blocks_follow_field_order_and_mark_missing_texts(encoder, text_settings
     returns:
         None.
     """
-    model = TextPreprocessor().fit(TRAIN, ["limitations", "cause"], text_settings)
+    model = TextPreprocessor().fit(TRAIN, ["limitations", "cause"], text_settings, 2)
     assert model.columns_ == ["limitations_0", "limitations_1", "limitations_missing",
                               "cause_0", "cause_1", "cause_missing"]
     assert model.field_columns_ == {"limitations": [0, 3], "cause": [3, 6]}
@@ -42,12 +42,12 @@ def test_reduction_is_fitted_on_present_training_texts_only(encoder, text_settin
     returns:
         None.
     """
-    model = TextPreprocessor().fit(TRAIN, ["limitations"], text_settings)
+    model = TextPreprocessor().fit(TRAIN, ["limitations"], text_settings, 2)
     assert model.reducers_["limitations"].n_samples_ == 4
     before = model.transform(TRAIN)
     model.transform([{"limitations": "zupełnie nowy opis"}])
     np.testing.assert_array_equal(model.transform(TRAIN), before)
-    full = TextPreprocessor().fit(TRAIN, ["cause"], {**text_settings, "pca_components": 0})
+    full = TextPreprocessor().fit(TRAIN, ["cause"], text_settings)
     assert full.transform(TRAIN).shape == (5, 5)
 
 

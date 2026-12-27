@@ -57,7 +57,7 @@ The second milestone is complete when target extraction and the feature schema r
 
 load_records(directory, include_targets=True), implemented in src/dataset/storage/records.py and exported from the package, reads record.json plus award.json and returns aligned records, sample_ids and unscaled targets for valid=true cases. Without targets it reads only predictors and IDs, requiring no award file. It never fits, splits or normalizes. A future training caller can load raw records, construct grouped splits and fit each preprocessor using only its training rows. A future prediction caller can load feature records and the saved feature preprocessor, then use the saved target preprocessor to return model outputs to PLN. This branch implements only reusable loading and preprocessing utilities; training/inference orchestration is not implemented. Original case files are never rewritten.
 
-`configs/training/model_input.yaml` contains only feature_fields: an ordered, nonempty list of original predictor names, before encoding or scaling. It accepts cause, damage, limitations and the six supported tabular fields; duplicates, unknown fields, labels and extra configuration keys are rejected. ModelInputPreprocessor combines the tabular blocks from FeaturePreprocessor with the text blocks from TextPreprocessor in one matrix and one artifact. configs/training/text_features.yaml sets the encoder and PCA size of the text blocks. Usage is described in docs/preprocessing.md.
+`configs/training/model_input.yaml` contains feature_fields, an ordered, nonempty list of original predictor names before encoding or scaling, and pca_components, the number of columns kept per text field. It accepts cause, damage, limitations and the six supported tabular fields; duplicates, unknown fields, labels and extra configuration keys are rejected. ModelInputPreprocessor combines the tabular blocks from FeaturePreprocessor with the text blocks from TextPreprocessor in one matrix and one artifact. configs/training/text_features.yaml sets the encoder of the text blocks. Usage is described in docs/preprocessing.md.
 
 Preprocessing rules are fixed in transforms/rules.py, not configurable through YAML: judgment_year uses its final two digits divided by ten (2025 → [0.2, 0.5]), injured_party_count is unchanged, prior_payment uses log1p followed by training-fitted robust scaling, and court_type/instance/court_locality_size use one-hot vectors. Year encoding accepts integer years 2000–2099 only; other centuries, fractional years and missing years are rejected. Missing numeric predictors raise errors. None/not_available categories have a reserved missing column; unseen categories produce an all-zero field block. Missing selected keys are schema errors and unselected fields are ignored. Target amounts are adjusted to reference-year prices with the GUS CPI, then transformed with log1p, without scaling. Years without a published index repeat the last annual rate. The lower-level target helper also retains internal transformation support. Changing preprocessing rules requires a code change rather than a YAML option. These rules do not establish feature importance or empirically optimal preprocessing.
 
@@ -86,8 +86,8 @@ configs/
       targets.yaml       # embedding settings, keyword groups and phrase patterns
       basal.yaml         # Basal model, device and extraction/review thresholds
   training/
-    model_input.yaml     # ordered original model feature allowlist only
-    text_features.yaml   # text encoder identity and PCA size
+    model_input.yaml     # ordered original model feature allowlist and PCA size of text blocks
+    text_features.yaml   # text encoder identity
   train.yaml             # training controls, when training is implemented
   models/
     <model-name>.yaml    # model choice and parameters, when regression is implemented

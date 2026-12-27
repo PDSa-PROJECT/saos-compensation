@@ -21,7 +21,7 @@ inputs = ModelInputPreprocessor.load()
 X_new = inputs.transform(new_records, new_ids)["X"]
 ```
 
-- `text_features.yaml` sets the encoder and `pca_components` per text field; `0` keeps full vectors. Fitting needs at least that many records with text in each field.
+- `model_input.yaml` also sets `pca_components`, the number of columns kept per text field; `0` keeps full vectors. `text_features.yaml` sets the encoder. Fitting needs at least that many records with text in each field.
 - A missing text gives zeros and `1` in the `<field>_missing` column. Placeholders are never encoded.
 - `vector_cache` stores vectors by text hash and encoder identity, so repeated runs do not encode the same text again. Without it, nothing is written to disk; use this for texts entered by users.
 - `EMBEDDING_DEVICE`, `EMBEDDING_BATCH_SIZE` and `ENCODER_CACHE_PATH` are read when encoding, so a saved model can run on another device. `EMBEDDING_MODEL` does not affect this step.
@@ -68,7 +68,7 @@ This is a utility API example, not a training/inference implementation. Neither 
 
 The default artifact paths are relative to the working directory. Pass `path` to `save` and `load` to select another location; no repository root is inferred.
 
-`model_input.yaml` contains only `feature_fields`, an ordered list before encoding/scaling. It may select `cause`, `damage`, `limitations`, `judgment_year`, `injured_party_count`, `prior_payment`, `court_type`, `instance` and `court_locality_size`. No transformation policies are accepted. `FeaturePreprocessor` handles only the tabular fields and requires at least one; `TextPreprocessor` handles the text fields.
+`model_input.yaml` contains `feature_fields`, an ordered list before encoding/scaling, and `pca_components`. It may select `cause`, `damage`, `limitations`, `judgment_year`, `injured_party_count`, `prior_payment`, `court_type`, `instance` and `court_locality_size`. No transformation policies are accepted. `FeaturePreprocessor` handles only the tabular fields and requires at least one; `TextPreprocessor` handles the text fields.
 
 Feature output contains finite `X`, stable IDs, column names and half-open field-to-column ranges. Fixed rules in `transforms/rules.py` are: year → final two digits divided by ten (2000–2099), count unchanged, prior payment → log1p plus training-fitted robust scaling, nominal categories → one-hot. Missing numbers raise; missing categories get a dedicated column and unseen categories an all-zero block. Target preprocessing separately converts amounts to the prices of a reference year, fixed at fitting as the last year with a published index, and applies `log1p`. `inverse_transform` returns reference-year PLN; `predict_current` returns current-year PLN using the system clock. Years without a published index repeat the last annual rate, and `predict_current` marks such results as estimated. Predictions averaged on the log scale are closer to a typical (median-like) award than to the mean. Indices come from `src/saos_dataset/preprocessing/cpi_gus_annual.csv`. When the last completed year is missing there, they are downloaded once per process from the GUS Local Data Bank API; if that fails, a warning is shown and the rate is estimated. Existing models keep their reference year. Scaling does not establish feature importance.
 

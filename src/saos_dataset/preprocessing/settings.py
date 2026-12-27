@@ -1,4 +1,4 @@
-"""Typed model-input selection without configurable transformation policies."""
+"""Typed model-input selection and text representation settings."""
 
 from pydantic import Field, field_validator
 
@@ -7,9 +7,10 @@ from .transforms.rules import FIELD_RULES, TEXT_FIELDS
 
 
 class PreprocessingSettings(Settings):
-    """An ordered allowlist of original predictors, separate from fitted state."""
+    """An ordered allowlist of original predictors and the size of text blocks."""
 
     feature_fields: list[str]
+    pca_components: int = Field(ge=0)
 
     @field_validator("feature_fields")
     @classmethod
@@ -34,9 +35,8 @@ class PreprocessingSettings(Settings):
 
 
 class TextFeatureSettings(Settings):
-    """Encoder identity and per-field size of text predictors."""
+    """Encoder identity of text predictors."""
 
     model: NonblankString
     revision: NonblankString
     max_length: int = Field(ge=4)
-    pca_components: int = Field(ge=0)

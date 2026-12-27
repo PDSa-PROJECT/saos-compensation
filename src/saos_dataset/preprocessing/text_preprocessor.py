@@ -14,13 +14,14 @@ from .transforms.rules import MISSING_TEXT, TEXT_FIELDS
 class TextPreprocessor(BaseEstimator):
     """Represent each text field as its own vector block plus a missing-value column."""
 
-    def fit(self, records, fields, settings, *, vector_cache=None):
+    def fit(self, records, fields, settings, pca_components=0, *, vector_cache=None):
         """Fit dimension reduction on an upstream training split only.
 
         args:
             records: Nonempty sequence of predictor mappings.
             fields: Ordered text field names.
-            settings: Encoder identity and pca_components.
+            settings: Encoder identity.
+            pca_components: Columns kept per field; 0 keeps full vectors.
             vector_cache: Directory for reusable vectors; None keeps nothing on disk.
 
         returns:
@@ -36,10 +37,10 @@ class TextPreprocessor(BaseEstimator):
                 raise ValueError(f"Cannot fit a text field without observations: {field}")
             reducers[field] = None
             sizes[field] = vectors.shape[1]
-            if config["pca_components"]:
+            if pca_components:
                 # Missing texts are excluded, because their zero vectors would shift the components.
-                reducers[field] = PCA(config["pca_components"], svd_solver="full").fit(vectors)
-                sizes[field] = config["pca_components"]
+                reducers[field] = PCA(pca_components, svd_solver="full").fit(vectors)
+                sizes[field] = pca_components
         self.settings_ = config
         self.reducers_ = reducers
         self.sizes_ = sizes

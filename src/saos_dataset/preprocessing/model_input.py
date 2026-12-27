@@ -19,8 +19,9 @@ class ModelInputPreprocessor(BaseEstimator):
 
         args:
             records: Nonempty sequence of predictor mappings.
-            settings: Ordered feature allowlist; may select only tabular or only text fields.
-            text_settings: Encoder identity and pca_components.
+            settings: Ordered feature allowlist, which may select only tabular or only text
+                fields, and pca_components.
+            text_settings: Encoder identity.
             vector_cache: Directory for reusable text vectors; None keeps nothing on disk.
 
         returns:
@@ -33,7 +34,9 @@ class ModelInputPreprocessor(BaseEstimator):
         if any(field in FIELD_RULES for field in config["feature_fields"]):
             parts.append(FeaturePreprocessor().fit(records, config))
         if text_fields:
-            parts.append(TextPreprocessor().fit(records, text_fields, text_config, vector_cache=vector_cache))
+            parts.append(TextPreprocessor().fit(
+                records, text_fields, text_config, config["pca_components"], vector_cache=vector_cache,
+            ))
         self.settings_ = config
         self.text_settings_ = text_config
         self.parts_ = parts
@@ -88,8 +91,8 @@ class ModelInputPreprocessor(BaseEstimator):
         args:
             cls: ModelInputPreprocessor class.
             path: Trusted artifact; defaults to checkpoints/preprocessing/model_input.pkl.
-            settings: Optional expected feature allowlist, including order.
-            text_settings: Optional expected encoder identity and pca_components.
+            settings: Optional expected feature allowlist, including order, and pca_components.
+            text_settings: Optional expected encoder identity.
 
         returns:
             Fitted preprocessor with unchanged transformations and columns.
@@ -99,7 +102,7 @@ class ModelInputPreprocessor(BaseEstimator):
             raise ValueError("Artifact does not contain a model input preprocessor")
         check_is_fitted(state, "parts_")
         if settings is not None and validate_config(settings) != state.settings_:
-            raise ValueError("Incompatible feature fields or field order")
+            raise ValueError("Incompatible feature fields, field order or pca_components")
         if text_settings is not None and validate_text_config(text_settings) != state.text_settings_:
             raise ValueError("Incompatible text feature settings")
         return state

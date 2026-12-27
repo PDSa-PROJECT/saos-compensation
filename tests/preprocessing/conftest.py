@@ -49,4 +49,4 @@ def text_settings():
     returns:
         Independent text feature settings.
     """
-    return {"model": "test", "revision": "pinned", "max_length": 128, "pca_components": 2}
+    return {"model": "test", "revision": "pinned", "max_length": 128}
