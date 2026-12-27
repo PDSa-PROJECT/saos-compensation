@@ -3,6 +3,9 @@
 import json
 import re
 
+import pyarrow as pa
+import pyarrow.parquet as pq
+
 from saos_dataset.extraction.source.text import extract_text
 
 REASONING = re.compile(r"^[ \t]*U\s?Z\s?A\s?S\s?A\s?D\s?N\s?I\s?E\s?N\s?I\s?E\b", re.I | re.M)
@@ -68,6 +71,29 @@ def link_cases(records):
         "case_id": lowest[root(judgment["saos_id"])],
         "appeal": appeal_status(judgment, known),
     } for judgment in judgments]
+
+
+def keep_latest_judgments(input_path, output_path):
+    """Write a Parquet dataset with only the newest judgment of each case.
+
+    args:
+        input_path: Judgment dataset from any stage.
+        output_path: New Parquet file; an existing file is never replaced.
+
+    returns:
+        Number of rows written. Columns, row order and saved metadata are unchanged.
+    """
+    table = pq.read_table(input_path)
+    rows = table.select(["saos_id", "selected_record_json"]).to_pylist()
+    latest = {}
+    for index, (row, link) in enumerate(zip(rows, link_cases(rows))):
+        date = json.loads(row["selected_record_json"] or "{}").get("judgmentDate") or ""
+        # ISO dates sort chronologically; the higher SAOS ID decides between equal dates.
+        latest[link["case_id"]] = max(latest.get(link["case_id"], ("", 0, 0)), (date, row["saos_id"], index))
+    kept = sorted(index for _, _, index in latest.values())
+    with open(output_path, "xb") as output:
+        pq.write_table(table.take(pa.array(kept, pa.int64())), output)
+    return len(kept)
 
 
 def appeal_status(judgment, known):

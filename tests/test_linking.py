@@ -2,9 +2,11 @@
 
 import json
 
+import pyarrow.parquet as pq
 import pytest
 
-from saos_dataset.linking import case_key, link_cases
+from saos_dataset.linking import case_key, keep_latest_judgments, link_cases
+from saos_dataset.storage.parquet import SCHEMA, read_rows, split_judgment, write_rows
 
 
 def judgment(identifier, court, number, text="WYROK\nZasądza 10 000 zł."):
@@ -164,3 +166,42 @@ def test_equivalent_spellings_share_a_key(cited, saved):
         None.
     """
     assert case_key(*cited) == case_key(*saved)
+
+
+@pytest.mark.parametrize("stage", [
+    {},
+    {"target_json": "{}"},
+    {"target_json": "{}", "features_json": "{}", "eligible": True},
+], ids=["collected", "targets", "features"])
+def test_parquet_output_keeps_only_the_newest_judgment(tmp_path, stage):
+    """Reduce a dataset of any stage without changing its layout or source file.
+
+    args:
+        tmp_path: Temporary dataset directory.
+        stage: Columns filled at one processing stage.
+
+    returns:
+        None.
+    """
+    records = [
+        {**SECOND, "judgmentDate": "2021-03-01"},
+        {**FIRST, "judgmentDate": "2020-05-05"},
+        {**judgment(30, "Sąd Okręgowy w Kielcach", "I C 1/20"), "judgmentDate": "2019-01-01"},
+        {**judgment(31, "Sąd Okręgowy w Kielcach", "I C 1/20"), "judgmentDate": "2019-01-01"},
+    ]
+    rows = [{**dict.fromkeys(SCHEMA.names), **stage, "saos_id": record["id"], "judgment_date": record["judgmentDate"],
+             "selected_record_json": json.dumps(record), "judgment_text": record["text"],
+             "ruling_text": split_judgment(record["text"])[0], "reasoning_text": split_judgment(record["text"])[1]}
+            for record in records]
+    rows.append({**dict.fromkeys(SCHEMA.names), "saos_id": 40})
+    source, output = tmp_path / "source.parquet", tmp_path / "latest.parquet"
+    write_rows(source, rows, metadata={"stage": "example"})
+    before = source.read_bytes()
+    assert keep_latest_judgments(source, output) == 3
+    result = read_rows(output)
+    assert [row["saos_id"] for row in result] == [20, 31, 40]
+    assert result == [row for row in read_rows(source) if row["saos_id"] in (20, 31, 40)]
+    assert pq.read_schema(output).equals(pq.read_schema(source), check_metadata=True)
+    assert source.read_bytes() == before
+    with pytest.raises(FileExistsError):
+        keep_latest_judgments(source, output)

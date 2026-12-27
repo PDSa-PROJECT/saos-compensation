@@ -37,6 +37,16 @@ rows = read_rows("data.parquet")
 links = link_cases(rows)  # [{"saos_id": 20, "case_id": 10, "appeal": "linked"}, ...]
 ```
 
+`keep_latest_judgments` writes a new Parquet file with only the newest judgment of each case. The layout does not change, so the result can go to the next stage:
+
+```python
+from saos_dataset.linking import keep_latest_judgments
+
+keep_latest_judgments("data.parquet", "data_latest.parquet")
+```
+
+The newest judgment is kept even when it dismisses an appeal and awards no new amount.
+
 Judgments are linked by court and case number, and by the lower-instance ruling named in the header of an appellate judgment. `case_id` is the lowest SAOS ID of the case, so it can change when judgments are added. `appeal` tells whether the appealed ruling is in the data (`linked`, `not_in_data`), or cannot be read (`unreadable`), usually because it was anonymized.
 
 Exported `record.json` files contain neither the court nor the case number. Link the judgments at an earlier stage and join the result by SAOS ID. A retrial with a new case number is linked only when a later judgment refers to it.
