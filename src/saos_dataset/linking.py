@@ -74,23 +74,31 @@ def link_cases(records):
 
 
 def keep_latest_judgments(input_path, output_path):
-    """Write a Parquet dataset with only the newest judgment of each case.
+    """Write a Parquet dataset with only the newest binding judgment of each case.
+
+    A dismissed appeal awards nothing new, so the earlier judgment stays in force. A
+    zero target is different: the claim itself was dismissed, so that judgment is kept.
 
     args:
-        input_path: Judgment dataset from any stage.
+        input_path: Judgment dataset from target search or any later stage.
         output_path: New Parquet file; an existing file is never replaced.
 
     returns:
         Number of rows written. Columns, row order and saved metadata are unchanged.
     """
     table = pq.read_table(input_path)
-    rows = table.select(["saos_id", "selected_record_json"]).to_pylist()
+    rows = table.select(["saos_id", "selected_record_json", "target_json"]).to_pylist()
+    if rows and not any(row["target_json"] for row in rows):
+        raise ValueError("Selecting binding judgments requires a dataset with targets")
     latest = {}
     for index, (row, link) in enumerate(zip(rows, link_cases(rows))):
         date = json.loads(row["selected_record_json"] or "{}").get("judgmentDate") or ""
+        # Target search marks appeals without a new principal award as excluded.
+        binding = not json.loads(row["target_json"] or "{}").get("excluded", False)
         # ISO dates sort chronologically; the higher SAOS ID decides between equal dates.
-        latest[link["case_id"]] = max(latest.get(link["case_id"], ("", 0, 0)), (date, row["saos_id"], index))
-    kept = sorted(index for _, _, index in latest.values())
+        candidate = (binding, date, row["saos_id"], index)
+        latest[link["case_id"]] = max(latest.get(link["case_id"], candidate), candidate)
+    kept = sorted(candidate[-1] for candidate in latest.values())
     with open(output_path, "xb") as output:
         pq.write_table(table.take(pa.array(kept, pa.int64())), output)
     return len(kept)

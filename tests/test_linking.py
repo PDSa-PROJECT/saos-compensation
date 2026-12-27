@@ -168,40 +168,76 @@ def test_equivalent_spellings_share_a_key(cited, saved):
     assert case_key(*cited) == case_key(*saved)
 
 
-@pytest.mark.parametrize("stage", [
-    {},
-    {"target_json": "{}"},
-    {"target_json": "{}", "features_json": "{}", "eligible": True},
-], ids=["collected", "targets", "features"])
-def test_parquet_output_keeps_only_the_newest_judgment(tmp_path, stage):
-    """Reduce a dataset of any stage without changing its layout or source file.
+def write_dataset(path, records):
+    """Write judgments with their target results to a pipeline Parquet file.
 
     args:
-        tmp_path: Temporary dataset directory.
-        stage: Columns filled at one processing stage.
+        path: New Parquet path.
+        records: Pairs of a dated selected record and its target result, or None.
 
     returns:
         None.
     """
-    records = [
-        {**SECOND, "judgmentDate": "2021-03-01"},
-        {**FIRST, "judgmentDate": "2020-05-05"},
-        {**judgment(30, "Sąd Okręgowy w Kielcach", "I C 1/20"), "judgmentDate": "2019-01-01"},
-        {**judgment(31, "Sąd Okręgowy w Kielcach", "I C 1/20"), "judgmentDate": "2019-01-01"},
-    ]
-    rows = [{**dict.fromkeys(SCHEMA.names), **stage, "saos_id": record["id"], "judgment_date": record["judgmentDate"],
-             "selected_record_json": json.dumps(record), "judgment_text": record["text"],
-             "ruling_text": split_judgment(record["text"])[0], "reasoning_text": split_judgment(record["text"])[1]}
-            for record in records]
-    rows.append({**dict.fromkeys(SCHEMA.names), "saos_id": 40})
+    rows = []
+    for record, target in records:
+        ruling, reasoning = split_judgment(record["text"])
+        rows.append({
+            **dict.fromkeys(SCHEMA.names), "saos_id": record["id"], "judgment_date": record["judgmentDate"],
+            "selected_record_json": json.dumps(record), "judgment_text": record["text"],
+            "ruling_text": ruling, "reasoning_text": reasoning,
+            "target_json": None if target is None else json.dumps(target),
+        })
+    write_rows(path, rows, metadata={"stage": "example"})
+
+
+AWARD, DENIED, NO_NEW_AWARD = {"suma": "100"}, {"suma": "0", "denied": True}, {"excluded": True}
+
+
+@pytest.mark.parametrize("first, second, kept", [
+    (AWARD, AWARD, 20),
+    (AWARD, NO_NEW_AWARD, 10),
+    (AWARD, DENIED, 20),
+    (DENIED, NO_NEW_AWARD, 10),
+    (NO_NEW_AWARD, NO_NEW_AWARD, 20),
+], ids=["changed", "appeal dismissed", "claim dismissed on appeal", "denial upheld", "no award anywhere"])
+def test_newest_binding_judgment_is_kept(tmp_path, first, second, kept):
+    """Fall back to the earlier judgment only when the appeal itself was dismissed.
+
+    args:
+        tmp_path: Temporary dataset directory.
+        first: Target result of the first-instance judgment.
+        second: Target result of the appellate judgment.
+        kept: Expected SAOS ID.
+
+    returns:
+        None.
+    """
+    write_dataset(tmp_path / "in.parquet", [({**SECOND, "judgmentDate": "2021-03-01"}, second),
+                                            ({**FIRST, "judgmentDate": "2020-05-05"}, first)])
+    assert keep_latest_judgments(tmp_path / "in.parquet", tmp_path / "out.parquet") == 1
+    assert [row["saos_id"] for row in read_rows(tmp_path / "out.parquet")] == [kept]
+
+
+def test_other_cases_layout_and_source_file_are_unchanged(tmp_path):
+    """Keep different cases with equal dates and never replace an existing file.
+
+    args:
+        tmp_path: Temporary dataset directory.
+
+    returns:
+        None.
+    """
+    same_day = [{**judgment(identifier, court, "I C 1/20"), "judgmentDate": "2019-01-01"} for identifier, court in (
+        (30, "Sąd Okręgowy w Kielcach"), (31, "Sąd Okręgowy w Kielcach"), (50, "Sąd Okręgowy w Krakowie"))]
     source, output = tmp_path / "source.parquet", tmp_path / "latest.parquet"
-    write_rows(source, rows, metadata={"stage": "example"})
+    write_dataset(source, [(record, AWARD) for record in same_day])
     before = source.read_bytes()
-    assert keep_latest_judgments(source, output) == 3
-    result = read_rows(output)
-    assert [row["saos_id"] for row in result] == [20, 31, 40]
-    assert result == [row for row in read_rows(source) if row["saos_id"] in (20, 31, 40)]
+    assert keep_latest_judgments(source, output) == 2
+    assert read_rows(output) == [row for row in read_rows(source) if row["saos_id"] in (31, 50)]
     assert pq.read_schema(output).equals(pq.read_schema(source), check_metadata=True)
     assert source.read_bytes() == before
     with pytest.raises(FileExistsError):
         keep_latest_judgments(source, output)
+    write_dataset(tmp_path / "collected.parquet", [(record, None) for record in same_day])
+    with pytest.raises(ValueError, match="with targets"):
+        keep_latest_judgments(tmp_path / "collected.parquet", tmp_path / "other.parquet")
