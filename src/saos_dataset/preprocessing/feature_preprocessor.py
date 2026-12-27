@@ -72,10 +72,7 @@ class FeaturePreprocessor(BaseEstimator):
             Mapping containing X, sample_ids, columns and half-open field_columns.
         """
         check_is_fitted(self, "transformers_")
-        if len(records) != len(sample_ids) or not sample_ids or any(
-            not isinstance(value, str) or not value for value in sample_ids
-        ) or len(set(sample_ids)) != len(sample_ids):
-            raise ValueError("Unique string sample IDs must align with nonempty records")
+        validate_samples(records, sample_ids)
         blocks = []
         for field, options in self.field_rules_.items():
             values = field_values(records, field, options)
@@ -121,6 +118,23 @@ class FeaturePreprocessor(BaseEstimator):
             if config != saved:
                 raise ValueError("Incompatible preprocessing configuration or field order")
         return state
+
+
+def validate_samples(records, sample_ids):
+    """Require one unique stable ID per record.
+
+    args:
+        records: Predictor mappings in sample order.
+        sample_ids: Candidate IDs aligned with records.
+
+    returns:
+        None.
+    """
+    if len(records) != len(sample_ids) or not sample_ids or any(
+        not isinstance(value, str) or not value for value in sample_ids
+    ) or len(set(sample_ids)) != len(sample_ids):
+        raise ValueError("Unique string sample IDs must align with nonempty records")
+
 
 def field_values(records, field, settings):
     """Validate one selected predictor without reading unrelated input fields.

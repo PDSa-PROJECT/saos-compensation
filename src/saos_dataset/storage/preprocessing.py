@@ -12,6 +12,7 @@ VERSION = 4
 DEFAULT_PATH = Path("checkpoints/preprocessing/feature_preprocessor.pkl")
 
 DEFAULT_TARGET_PATH = DEFAULT_PATH.with_name("target_preprocessor.pkl")
+DEFAULT_MODEL_INPUT_PATH = DEFAULT_PATH.with_name("model_input.pkl")
 
 
 class ArtifactUnpickler(pickle.Unpickler):
