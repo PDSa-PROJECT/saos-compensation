@@ -24,3 +24,19 @@ flowchart TD
 ```
 
 Each stage resumes independently. Multiple processing runs can reuse the same raw snapshot with different extraction configuration and separate output paths. Finish downloading before processing that snapshot; extending or editing raw input invalidates an existing processing checkpoint.
+
+## Linking judgments of the same case
+
+`link_cases` works on judgments from any stage: raw SAOS items, selected records, or Parquet rows from collection, target search, feature extraction or review.
+
+```python
+from saos_dataset.linking import link_cases
+from saos_dataset.storage.parquet import read_rows
+
+rows = read_rows("data.parquet")
+links = link_cases(rows)  # [{"saos_id": 20, "case_id": 10, "appeal": "linked"}, ...]
+```
+
+Judgments are linked by court and case number, and by the lower-instance ruling named in the header of an appellate judgment. `case_id` is the lowest SAOS ID of the case, so it can change when judgments are added. `appeal` tells whether the appealed ruling is in the data (`linked`, `not_in_data`), or cannot be read (`unreadable`), usually because it was anonymized.
+
+Exported `record.json` files contain neither the court nor the case number. Link the judgments at an earlier stage and join the result by SAOS ID. A retrial with a new case number is linked only when a later judgment refers to it.
