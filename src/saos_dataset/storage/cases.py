@@ -10,5 +10,20 @@ CASE_SCHEMA = pa.schema([
     ('award_judgment_id', pa.int64()),
     ('judgment_date', pa.string()),
     ('judgment_year', pa.int16()),
+    ('award_instance', pa.string()),
     ('description_judgment_ids', pa.list_(pa.int64())),
+])
+
+CASE_FEATURE_SCHEMA = pa.schema([
+    *CASE_SCHEMA,
+    ('court_type', pa.string()),
+    ('instance', pa.string()),
+    ('court_locality_size', pa.string()),
+    ('proceeding', pa.string()),
+    ('injured_party_count', pa.int64()),
+    ('cause', pa.large_string()),
+    ('damage', pa.large_string()),
+    ('limitations', pa.large_string()),
+    ('description_evidence', pa.large_string()),
+    ('text_eligible', pa.bool_()),
 ])

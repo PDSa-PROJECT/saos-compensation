@@ -182,7 +182,7 @@ def test_named_remote_reference_requires_one_file(count):
             materializer.load(ParquetArtifact)
 
 
-@pytest.mark.parametrize("stage", ["collect_cases", "find_targets", "extract_features"])
+@pytest.mark.parametrize("stage", ["collect_cases", "find_targets"])
 def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
     """Persist stage inputs and effective settings without serializing the environment.
 
@@ -235,8 +235,7 @@ def test_stage_saves_effective_provenance(tmp_path, monkeypatch, stage):
         config["processing"]["output_path"] = "/local-only-output"
         monkeypatch.setattr(module, "load_config", lambda directory: config)
         monkeypatch.setattr(module, "read_artifact", lambda artifact: [])
-        helper = "find_target_rows" if stage == "find_targets" else "extract_with_worker"
-        monkeypatch.setattr(module, helper, extracted_rows)
+        monkeypatch.setattr(module, "find_target_rows", extracted_rows)
         parameters = {"max_rows": None, "drop_rejected": False}
         reference = getattr(module, f"{stage}_step").entrypoint(
             ParquetArtifact("unused"), config_dir="/local-only-config",

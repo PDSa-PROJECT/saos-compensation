@@ -77,7 +77,7 @@ def resolve_training_case(case_id, judgments):
     award = resolve_case_award(rulings)
     if award is None:
         return None
-    award_row = next(row for row, _ in ordered if row['saos_id'] == award.saos_id)
+    award_row, appellate = next(item for item in ordered if item[0]['saos_id'] == award.saos_id)
     description_ids = [row['saos_id'] for row, appeal in reversed(ordered) if not appeal]
     description_ids += [row['saos_id'] for row, appeal in reversed(ordered) if appeal]
     return {
@@ -86,5 +86,6 @@ def resolve_training_case(case_id, judgments):
         'award_judgment_id': award.saos_id,
         'judgment_date': award_row['judgment_date'],
         'judgment_year': date.fromisoformat(award_row['judgment_date']).year,
+        'award_instance': 'druga' if appellate else 'pierwsza',
         'description_judgment_ids': description_ids,
     }

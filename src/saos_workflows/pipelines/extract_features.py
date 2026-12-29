@@ -1,137 +1,114 @@
-"""Apply existing Basal predictors and admission to target-enriched rows."""
+"""Publish case features without rerunning target extraction."""
 
 import asyncio
 import json
+from functools import partial
 from pathlib import Path
 
-from pydantic import StrictBool
+import pyarrow as pa
+import requests
 from zenml import pipeline, step
 from zenml.client import Client
 
 from saos_dataset.clients.basal import open_server
-from saos_dataset.extraction.basal_filtering import extract_predictors
+from saos_dataset.clients.feature_review import review_descriptions
+from saos_dataset.extraction.case_features import TEXT_FIELDS, award_metadata, reviewed_descriptions
 from saos_dataset.extraction.model.configuration import load_config
-from saos_dataset.extraction.quality import admission_decision, target_rejection_reason
-from saos_dataset.processing.metadata import add_metadata_features
 from saos_dataset.processing.localities import load_locality_context
 from saos_dataset.processing.pipeline import check_device
-from saos_dataset.storage.parquet import selected_record
-
-from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, read_artifact, write_artifact
-from saos_workflows.settings import RowLimit, RowSelectionSettings
-from saos_workflows.progress import log_progress
-
-
-async def extract_feature_rows(rows, config, server, *, localities=None, extractor=None):
-    """Apply existing predictor and admission rules without repeating target matching.
-
-    args:
-        rows: Target-enriched judgment mappings with original source rows intact.
-        config: Validated extraction settings.
-        server: Existing async Basal inference server, or a controlled fake.
-        localities: Optional locality matching context for configured metadata.
-        extractor: Optional async target-prepared predictor callable.
-    returns:
-        Judgment mappings preserving every source row and feature decision.
-    """
-    extractor = extract_predictors if extractor is None else extractor
-    output = []
-    log_progress("extract_features", f"Processing {len(rows)} input rows")
-    for index, row in enumerate(rows, start=1):
-        log_progress("extract_features", f"Judgment {row['saos_id']} ({index}/{len(rows)})")
-        if row["selection_status"] != "selected":
-            log_progress("extract_features", f"Skipped: {row['rejection_reason'] or row['selection_status']}")
-            output.append({**row, "eligible": False})
-            continue
-        if row["features_json"] is not None or row["eligible"] is not None:
-            raise ValueError(f"Features already present for SAOS ID {row['saos_id']}")
-        if row["target_json"] is None:
-            raise ValueError(f"Missing target extraction for SAOS ID {row['saos_id']}")
-        award = json.loads(row["target_json"])
-        target_reason = target_rejection_reason(award, config)
-        if award.get("excluded") or (target_reason and not config["processing"]["debug"]):
-            log_progress("extract_features", f"Skipped: {target_reason or award.get('status')}")
-            output.append({**row, "eligible": False, "features_json": json.dumps({
-                "feature_status": "skipped", "feature_reason": target_reason or award.get("status")
-            }, ensure_ascii=False)})
-            continue
-        record = selected_record(row)
-        result = await extractor(server, record["text"], config, row["saos_id"], award)
-        retained, reason = admission_decision(result, config)
-        accepted = reason is None
-        log_progress("extract_features", f"Rejected: {reason}" if reason else "Features accepted")
-        if retained:
-            add_metadata_features(result, record, config["metadata_fields"], localities)
-        payload = {key: value for key, value in result.items() if key != "award"}
-        payload.update(feature_status="accepted" if accepted else "rejected", feature_reason=reason)
-        output.append({**row, "features_json": json.dumps(payload, ensure_ascii=False, allow_nan=False),
-                       "eligible": accepted})
-    return output
+from saos_dataset.storage.cases import CASE_FEATURE_SCHEMA, CASE_SCHEMA
+from saos_dataset.storage.parquet import read_rows
+from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer, open_artifact_file
+from saos_workflows.tables import input_version, provenance, publish_table, read_table
 
 
-async def extract_with_worker(rows, config):
-    """Reuse one local Basal worker and optional locality snapshot for selected cases.
+async def enrich_cases(cases, judgments, config, localities, *, server=None, review=None):
+    """Keep the award and description sources separate for every case.
 
     args:
-        rows: Explicitly selected target-enriched judgment mappings.
-        config: Validated processing and model configuration.
+        cases: Resolved positive case rows.
+        judgments: Source judgment rows indexed by SAOS ID.
+        config: Effective extraction configuration.
+        localities: Loaded court locality register.
+        server: Existing Basal worker, if extracting text.
+        review: Independent reviewer, or None for tabular-only extraction.
     returns:
-        Feature-enriched judgment mappings.
+        Case rows with structured predictors and evidence.
     """
-    if not any(
-        row["selection_status"] == "selected"
-        and row["target_json"] is not None
-        and not json.loads(row["target_json"]).get("excluded")
-        and (config["processing"]["debug"] or target_rejection_reason(json.loads(row["target_json"]), config) is None)
-        for row in rows
-    ):
-        return await extract_feature_rows(rows, config, None)
-    log_progress("extract_features", "Preparing locality metadata")
-    localities = load_locality_context(
-        config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
-    )
-    check_device(config["system_one"]["device"])
-    log_progress("extract_features", f"Starting Basal worker on {config['system_one']['device']}")
-    async with open_server(config["system_one"], Path(config["paths"]["model_cache_path"])) as server:
-        log_progress("extract_features", "Basal worker ready")
-        return await extract_feature_rows(rows, config, server, localities=localities)
+    rows = []
+    for case in cases:
+        metadata = award_metadata(case, judgments[case['award_judgment_id']], localities)
+        values, evidence = await reviewed_descriptions(case, judgments, config, server, review) if review else ({}, {})
+        rows.append({**case, **metadata, **{key: values.get(key) for key in TEXT_FIELDS},
+                     'description_evidence': json.dumps(evidence, ensure_ascii=False), 'text_eligible': 'damage' in values})
+    return rows
+
+
+async def extract_with_worker(cases, judgments, config, review_model):
+    """Initialize shared locality and optional text-review resources.
+
+    args:
+        cases: Case rows to enrich.
+        judgments: Source judgment rows indexed by ID.
+        config: Effective worker and locality settings.
+        review_model: Explicit Claude model identifier, or None to skip text.
+    returns:
+        Feature-enriched case rows.
+    """
+    if not cases:
+        return []
+    localities = load_locality_context(('court_locality_size',), config['paths']['localities_path'],
+                                      config['processing']['timeout'])
+    if review_model is None:
+        return await enrich_cases(cases, judgments, config, localities)
+    if not review_model.strip() or set(TEXT_FIELDS) - config['fields'].keys():
+        raise ValueError('Text mode requires a review model and all three description fields')
+    check_device(config['system_one']['device'])
+    with requests.Session() as session:
+        review = partial(review_descriptions, review_model, session=session)
+        async with open_server(config['system_one'], Path(config['paths']['model_cache_path'])) as server:
+            return await enrich_cases(cases, judgments, config, localities, server=server, review=review)
 
 
 @step(enable_cache=False, output_materializers=ParquetMaterializer)
 def extract_features_step(cases: ParquetArtifact, config_dir: str | None = None,
-                          max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
-    """Publish predictors and admission decisions as managed Parquet.
+                          review_model: str | None = None) -> ParquetArtifact:
+    """Publish predictors for every resolved case, including cases with missing text.
 
     args:
-        cases: Explicitly selected target-enriched artifact.
-        config_dir: Optional existing processing YAML directory.
-        max_rows: First input rows to process in stored order, or None for all.
-        drop_rejected: Retain only eligible rows, including under debug.
+        cases: Exact build_case_dataset artifact.
+        config_dir: Processing settings directory.
+        review_model: Explicit Claude model identifier, or None for tabular only.
     returns:
-        Parquet reference published through the configured artifact store.
+        Feature-enriched case artifact.
     """
-    options = RowSelectionSettings(max_rows=max_rows, drop_rejected=drop_rejected)
+    table = read_table(cases, input_version('cases'), CASE_SCHEMA)
+    saved = provenance(table.schema)
+    if saved.get('stage') != 'build_case_dataset':
+        raise ValueError('Feature extraction requires a build_case_dataset artifact')
+    source_id, = saved['upstream_artifact_ids']['cases']
+    version = Client().get_artifact_version(source_id)
+    with open_artifact_file(version, version.load()) as source:
+        judgments = {row['saos_id']: row for row in read_rows(source)}
     config = load_config(config_dir)
-    log_progress("extract_features", "Reading input artifact")
-    result = asyncio.run(extract_with_worker(read_artifact(cases)[:options.max_rows], config))
-    if options.drop_rejected:
-        result = [row for row in result if row["eligible"] is True]
-    log_progress("extract_features", f"Publishing {len(result)} rows")
-    return write_artifact(result, stage="extract_features", parameters=options.model_dump(), config=config)
+    rows = asyncio.run(extract_with_worker(table.to_pylist(), judgments, config, review_model))
+    return publish_table(pa.Table.from_pylist(rows, schema=CASE_FEATURE_SCHEMA), 'extract_features', parameters={
+        'target_artifact_id': source_id, 'review_model': review_model,
+        'extractor_version': config['version'], 'system_one': config['system_one'] if review_model else None,
+        'questions': config['questions'] if review_model else None, 'fields': config['fields'] if review_model else None,
+    })
 
 
 @pipeline
 def extract_features(artifact_id: str, config_dir: str | None = None,
-                     max_rows: RowLimit | None = None, drop_rejected: StrictBool = False) -> ParquetArtifact:
-    """Track source-grounded feature extraction and admission.
+                     review_model: str | None = None) -> ParquetArtifact:
+    """Extract case predictors from a resolved case artifact.
 
     args:
-        artifact_id: Exact target artifact-version UUID, never implicit latest.
-        config_dir: Optional existing processing YAML directory.
-        max_rows: Positive input row limit applied before worker startup, or None for all.
-        drop_rejected: Omit ineligible rows after processing the chosen input prefix.
+        artifact_id: Exact build_case_dataset artifact version ID.
+        config_dir: Processing settings directory.
+        review_model: Explicit Claude model identifier, or None for tabular only.
     returns:
-        Published feature-enriched artifact output.
+        Feature-enriched case artifact.
     """
-    return extract_features_step(cases=Client().get_artifact_version(artifact_id), config_dir=config_dir,
-                                 max_rows=max_rows, drop_rejected=drop_rejected)
+    return extract_features_step(Client().get_artifact_version(artifact_id), config_dir, review_model)
