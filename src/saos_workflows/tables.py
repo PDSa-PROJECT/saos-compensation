@@ -48,13 +48,14 @@ def provenance(schema):
     return json.loads((schema.metadata or {}).get(b'saos.provenance', b'{}'))
 
 
-def publish_table(table, stage, *, parameters=None):
+def publish_table(table, stage, *, parameters=None, output_name=None):
     """Stage one table for publication without replacing prior artifacts.
 
     args:
         table: Validated Arrow table to write.
         stage: Public pipeline stage or named intermediate output.
         parameters: Result-affecting settings or source identifiers.
+        output_name: ZenML output name for a step that publishes several artifacts.
     returns:
         Local Parquet reference for the configured materializer.
     """
@@ -66,7 +67,7 @@ def publish_table(table, stage, *, parameters=None):
         'upstream_artifact_ids': {key: [str(item.id) for item in versions] for key, versions in context.inputs.items()},
         'parameters': parameters or {},
     }
-    materializer = context.get_output_materializer()
+    materializer = context.get_output_materializer(output_name)
     with materializer.get_temporary_directory(delete_at_exit=False) as directory:
         path = f'{directory}/{stage}.parquet'
         pq.write_table(table.replace_schema_metadata({

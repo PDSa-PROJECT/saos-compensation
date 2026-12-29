@@ -30,10 +30,22 @@ class TextPreprocessor(BaseEstimator):
         config = validate_text_config(settings)
         if not fields or any(field not in TEXT_FIELDS for field in fields):
             raise ValueError(f"Text fields must be selected from {list(TEXT_FIELDS)}")
+        blocks = {field: encode_field(records, field, config, vector_cache)[0] for field in fields}
+        self.settings_ = config
+        return self.fit_vectors(blocks, pca_components)
+
+    def fit_vectors(self, blocks, pca_components=0):
+        """Fit optional PCA using only present embeddings from the training rows.
+
+        args:
+            blocks: Ordered field mapping to present training vectors.
+            pca_components: Components per text field, or zero to keep raw vectors.
+        returns:
+            This fitted transformer.
+        """
         reducers, sizes = {}, {}
-        for field in fields:
-            vectors, present = encode_field(records, field, config, vector_cache)
-            if not present.any():
+        for field, vectors in blocks.items():
+            if vectors is None or (pca_components and len(vectors) == 0):
                 raise ValueError(f"Cannot fit a text field without observations: {field}")
             reducers[field] = None
             sizes[field] = vectors.shape[1]
@@ -41,12 +53,11 @@ class TextPreprocessor(BaseEstimator):
                 # Missing texts are excluded, because their zero vectors would shift the components.
                 reducers[field] = PCA(pca_components, svd_solver="full").fit(vectors)
                 sizes[field] = pca_components
-        self.settings_ = config
         self.reducers_ = reducers
         self.sizes_ = sizes
         self.columns_ = []
         self.field_columns_ = {}
-        for field in fields:
+        for field in blocks:
             start = len(self.columns_)
             self.columns_.extend(f"{field}_{index}" for index in range(sizes[field]))
             self.columns_.append(f"{field}_missing")
@@ -64,15 +75,28 @@ class TextPreprocessor(BaseEstimator):
             Float64 matrix. A missing text gives zeros and 1 in its missing column.
         """
         check_is_fitted(self, "reducers_")
-        blocks = []
+        return self.transform_vectors({
+            field: encode_field(records, field, self.settings_, vector_cache) for field in self.reducers_
+        })
+
+    def transform_vectors(self, blocks):
+        """Apply the fitted text layout without encoding the source text again.
+
+        args:
+            blocks: Field mapping to present vectors and a row-aligned presence mask.
+        returns:
+            Matrix with zero-filled missing rows and one missing indicator per field.
+        """
+        check_is_fitted(self, "reducers_")
+        parts = []
         for field, reducer in self.reducers_.items():
-            vectors, present = encode_field(records, field, self.settings_, vector_cache)
-            block = np.zeros((len(records), self.sizes_[field] + 1))
+            vectors, present = blocks[field]
+            block = np.zeros((len(present), self.sizes_[field] + 1))
             if present.any():
                 block[present, :-1] = vectors if reducer is None else reducer.transform(vectors)
             block[~present, -1] = 1
-            blocks.append(block)
-        return np.concatenate(blocks, axis=1)
+            parts.append(block)
+        return np.concatenate(parts, axis=1)
 
 
 def encode_field(records, field, settings, vector_cache):
