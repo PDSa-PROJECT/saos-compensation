@@ -31,6 +31,9 @@ process-data = "saos_dataset.cli.process:main"
 where = ["src"]
 include = ["saos_dataset*", "saos_workflows*"]
 
+[tool.setuptools.package-data]
+"saos_dataset.preprocessing" = ["*.csv"]
+
 [project.optional-dependencies]
 extraction = [
     "basal",

@@ -1,12 +1,14 @@
 """Behavioral checks for non-embedding predictor and target preprocessing."""
 
 from copy import deepcopy
+from datetime import date
 import json
 
 import numpy as np
 import pytest
+import requests
 
-from saos_dataset.preprocessing import FeaturePreprocessor, TargetPreprocessor, load_records
+from saos_dataset.preprocessing import FeaturePreprocessor, TargetPreprocessor, adjust_prices, inflation, load_records, price_factor
 
 
 @pytest.fixture
@@ -70,11 +72,11 @@ def test_target_roundtrip_and_constant_values(transform, scaling):
         None.
     """
     settings = {"transform": transform, "scaling": scaling}
-    target = TargetPreprocessor().fit([0, 100, 10000], settings)
+    target = TargetPreprocessor().fit([0, 100, 10000], [2025] * 3, settings)
     values = [0, 15, 200000]
-    np.testing.assert_allclose(target.inverse_transform(target.transform(values)), values, atol=1e-8)
-    target.fit([100, 100], settings)
-    np.testing.assert_allclose(target.inverse_transform(target.transform([100, 200])), [100, 200])
+    np.testing.assert_allclose(target.inverse_transform(target.transform(values, [2025] * 3)), values, atol=1e-8)
+    target.fit([100, 100], [2025] * 2, settings)
+    np.testing.assert_allclose(target.inverse_transform(target.transform([100, 200], [2025] * 2)), [100, 200])
 
 
 @pytest.mark.parametrize("value", [True, float("inf"), float("nan"), "first", None, -1])
@@ -88,7 +90,7 @@ def test_invalid_targets_fail(value):
         None.
     """
     with pytest.raises(ValueError):
-        TargetPreprocessor().fit([value], {"transform": "identity", "scaling": "none"})
+        TargetPreprocessor().fit([value], [2025], {"transform": "identity", "scaling": "none"})
 
 
 def test_constants_missing_values_and_unknown_categories(settings):
@@ -348,18 +350,18 @@ def test_target_scaling_is_saved_separately_and_never_refits(
     monkeypatch.setattr(artifacts, "DEFAULT_TARGET_PATH", target_path)
     records = [{"prior_payment": 0, "instance": "pierwsza"}]
     preprocessor = FeaturePreprocessor().fit(records, settings)
-    target = TargetPreprocessor().fit([100, 200, 300])
-    np.testing.assert_allclose(target.transform([100, 200, 300]), [-1, 0, 1])
-    before = target.transform([100, 200, 300]).copy()
-    target.transform([10000000])
-    np.testing.assert_array_equal(target.transform([100, 200, 300]), before)
+    target = TargetPreprocessor().fit([100, 200, 300], [2025] * 3, {"transform": "identity", "scaling": "robust"})
+    np.testing.assert_allclose(target.transform([100, 200, 300], [2025] * 3), [-1, 0, 1])
+    before = target.transform([100, 200, 300], [2025] * 3).copy()
+    target.transform([10000000], [2025])
+    np.testing.assert_array_equal(target.transform([100, 200, 300], [2025] * 3), before)
     preprocessor.save()
     target.save()
     assert predictor_path.is_file() and target_path.is_file()
     predictor_bytes = predictor_path.read_bytes()
     restored_target = TargetPreprocessor.load()
     np.testing.assert_allclose(restored_target.inverse_transform([-1, 0, 1]), [100, 200, 300])
-    np.testing.assert_array_equal(restored_target.transform([100, 200, 300]), before)
+    np.testing.assert_array_equal(restored_target.transform([100, 200, 300], [2025] * 3), before)
     assert not hasattr(FeaturePreprocessor.load(), "target_")
     target_path.unlink()
     assert "X" in FeaturePreprocessor.load().transform(records, ["1"])
@@ -397,7 +399,7 @@ def test_previous_package_artifacts_remain_loadable(tmp_path, kind, module):
     model = (
         FeaturePreprocessor().fit(records, settings)
         if kind == "features"
-        else TargetPreprocessor().fit([100, 200])
+        else TargetPreprocessor().fit([100, 200], [2025] * 2)
     )
     payload = {"version": VERSION, "sklearn": sklearn.__version__, "state": model}
     content = pickle.dumps(payload, protocol=0).replace(
@@ -414,6 +416,116 @@ def test_previous_package_artifacts_remain_loadable(tmp_path, kind, module):
         )
     else:
         np.testing.assert_array_equal(
-            restored.inverse_transform(restored.transform([100, 200])), [100, 200]
+            restored.transform([100, 200], [2025] * 2), model.transform([100, 200], [2025] * 2)
         )
     assert path.read_bytes() == content
+
+
+@pytest.fixture(autouse=True)
+def saved_cpi(monkeypatch):
+    """Keep price levels independent of the network and of indices published later.
+
+    args:
+        monkeypatch: Scoped download replacement.
+
+    returns:
+        None.
+    """
+    monkeypatch.setattr(inflation, "fetch_annual_cpi", lambda: {})
+    inflation.annual_cpi.cache_clear()
+    yield
+    inflation.annual_cpi.cache_clear()
+
+
+def test_missing_completed_year_is_downloaded(monkeypatch):
+    """Use a newly published index and fall back to an estimate when GUS is unavailable.
+
+    args:
+        monkeypatch: Scoped clock and download replacements.
+
+    returns:
+        None.
+    """
+    class Clock(date):
+        """Fixed system date after the 2026 index is due."""
+
+        @classmethod
+        def today(cls):
+            """Return the fixed date.
+
+            args:
+                cls: Clock class.
+
+            returns:
+                Date in 2027.
+            """
+            return cls(2027, 2, 1)
+
+    def unavailable():
+        """Simulate a failed download.
+
+        args:
+            None.
+
+        returns:
+            Never returns.
+        """
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(inflation, "date", Clock)
+    monkeypatch.setattr(inflation, "fetch_annual_cpi", lambda: {2025: 103.6, 2026: 103.2})
+    assert inflation.last_cpi_year() == 2026
+    assert price_factor(2025, 2027) == pytest.approx(1.032**2)
+    inflation.annual_cpi.cache_clear()
+    monkeypatch.setattr(inflation, "fetch_annual_cpi", unavailable)
+    with pytest.warns(UserWarning, match="estimated"):
+        assert price_factor(2025, 2026) == pytest.approx(1.036)
+
+
+def test_price_levels_follow_published_and_estimated_indices():
+    """Chain annual indices, repeat the last rate for later years and reject unsupported years.
+
+    args:
+        None.
+
+    returns:
+        None.
+    """
+    assert price_factor(2025, 2025) == 1
+    assert price_factor(2022, 2025) == pytest.approx(1.114 * 1.036 * 1.036)
+    assert price_factor(2025, 2022) == pytest.approx(1 / price_factor(2022, 2025))
+    assert price_factor(2024, 2027) == pytest.approx(1.036**3)
+    np.testing.assert_allclose(adjust_prices(["100", 100], [2024, 2025], 2025), [103.6, 100])
+    for year in (1998, 2025.0, None, "2025", True):
+        with pytest.raises(ValueError, match="integer year"):
+            price_factor(year, 2025)
+    with pytest.raises(ValueError, match="requires its year"):
+        adjust_prices([100, 200], [2025], 2025)
+
+
+def test_target_uses_real_log_amounts_and_returns_current_prices(tmp_path):
+    """Train on constant-price logarithms and express predictions at the clock's price level.
+
+    args:
+        tmp_path: Temporary artifact destination.
+
+    returns:
+        None.
+    """
+    target = TargetPreprocessor().fit([10000, 10000], [2024, 2026])
+    assert target.reference_year_ == 2025
+    scaled = target.transform([10000, 10000], [2024, 2026])
+    np.testing.assert_allclose(scaled, np.log1p([10360, 10000 / 1.036]))
+    np.testing.assert_allclose(target.inverse_transform(scaled), [10360, 10000 / 1.036])
+    target.save(tmp_path / "target.pkl")
+    restored = TargetPreprocessor.load(tmp_path / "target.pkl")
+    published = restored.predict_current(scaled, today=date(2025, 6, 1))
+    assert published["price_year"] == 2025 and not published["estimated"]
+    current = restored.predict_current(scaled, today=date(2026, 12, 27))
+    assert current["price_year"] == 2026 and current["estimated"]
+    np.testing.assert_allclose(current["amounts"], [10360 * 1.036, 10000])
+    assert restored.predict_current(scaled)["price_year"] == date.today().year
+    del target.reference_year_
+    target.save(tmp_path / "old.pkl")
+    with pytest.raises(ValueError, match="reference price year"):
+        TargetPreprocessor.load(tmp_path / "old.pkl")

@@ -9,4 +9,4 @@ FIELD_RULES = {
     "instance": {"type": "categorical", "unknown": "ignore"},
     "court_locality_size": {"type": "categorical", "unknown": "ignore"},
 }
-TARGET_RULE = {"transform": "identity", "scaling": "robust"}
+TARGET_RULE = {"transform": "log1p", "scaling": "none"}
