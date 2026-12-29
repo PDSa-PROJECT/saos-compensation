@@ -40,6 +40,8 @@ Monetary parsing (extractor version 32): one or two digits after a comma remain 
 
 Label extraction and feature extraction must be separate. Predictor text must exclude the award, requested amount, calculations derived from it, and passages that directly explain the selected award. Related judgments and appeals must remain in one data split.
 
+`saos_dataset.case_awards` resolves the nominal award from the classified rulings for one claim. A dismissed appeal leaves the earlier award in place; a claim dismissal returns zero. An unquantified amendment, vacatur, or unresolved ruling prevents falling back to an earlier amount. The resolver is not yet wired into the ZenML pipelines.
+
 The second milestone is complete when target extraction and the feature schema reach agreed quality on the labeled sample and pass leakage review.
 
 ### 3. Vectorize and train
