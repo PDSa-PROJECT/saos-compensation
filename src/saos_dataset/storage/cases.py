@@ -27,3 +27,16 @@ CASE_FEATURE_SCHEMA = pa.schema([
     ('description_evidence', pa.large_string()),
     ('text_eligible', pa.bool_()),
 ])
+
+CASE_TARGET_SCHEMA = pa.schema([
+    ('case_id', pa.int64()),
+    ('award_2025_pln', pa.float64()),
+    ('y', pa.float64()),
+    ('forecast_used', pa.bool_()),
+])
+
+SPLIT_SCHEMA = pa.schema([
+    ('case_id', pa.int64()),
+    ('group_id', pa.int64()),
+    ('cv_fold', pa.int8()),
+])
