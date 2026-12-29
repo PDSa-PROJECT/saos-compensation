@@ -4,9 +4,11 @@ import pyarrow as pa
 from zenml import pipeline, step
 from zenml.client import Client
 
+from saos_dataset.preprocessing.case_embeddings import case_embeddings
 from saos_dataset.preprocessing.case_splits import split_cases, validate_manifest
 from saos_dataset.preprocessing.case_targets import REFERENCE_YEAR, load_price_indices, prepare_case_targets
-from saos_dataset.storage.cases import CASE_FEATURE_SCHEMA, CASE_TARGET_SCHEMA, SPLIT_SCHEMA
+from saos_dataset.preprocessing.io.configuration import load_text_config
+from saos_dataset.storage.cases import CASE_FEATURE_SCHEMA, CASE_TARGET_SCHEMA, EMBEDDING_DIMENSION, SPLIT_SCHEMA
 from saos_workflows.artifacts import ParquetArtifact, ParquetMaterializer
 from saos_workflows.tables import input_version, provenance, publish_table, read_table
 
@@ -67,10 +69,31 @@ def create_splits_step(features: ParquetArtifact, targets: ParquetArtifact, seed
     })
 
 
+@step(enable_cache=False, output_materializers=ParquetMaterializer)
+def embed_descriptions_step(features: ParquetArtifact, text_settings_path: str) -> ParquetArtifact:
+    """Publish reusable raw embeddings before any learned dimensionality reduction.
+
+    args:
+        features: Reviewed case features.
+        text_settings_path: YAML with the pinned text encoder settings.
+    returns:
+        Parquet artifact with embeddings and missing flags.
+    """
+    table = read_table(features, input_version('features'), CASE_FEATURE_SCHEMA)
+    if not provenance(table.schema)['parameters'].get('review_model'):
+        raise ValueError('Text embeddings require an independently reviewed feature artifact')
+    settings = load_text_config(text_settings_path)
+    records = table.select(['case_id', 'cause', 'damage', 'limitations']).to_pylist()
+    return publish_table(case_embeddings(records, settings), 'embed_descriptions', parameters={
+        'encoder': settings, 'dimensions': EMBEDDING_DIMENSION,
+    })
+
+
 @pipeline
 def prepare_training_data(artifact_id: str, cpi_path: str = 'data_report/assets/cpi_gus_annual.csv',
                           forecast_path: str | None = None, split_artifact_id: str | None = None,
-                          seed: int = 42) -> ParquetArtifact:
+                          seed: int = 42, include_text: bool = False,
+                          text_settings_path: str = 'configs/training/text_features.yaml') -> ParquetArtifact:
     """Prepare targets and group-aware partitions from case features.
 
     args:
@@ -79,6 +102,8 @@ def prepare_training_data(artifact_id: str, cpi_path: str = 'data_report/assets/
         forecast_path: Optional CPI forecast CSV path.
         split_artifact_id: Optional exact split manifest version to reuse.
         seed: Shuffle seed for new assignments.
+        include_text: Whether to publish reviewed description embeddings.
+        text_settings_path: Encoder settings YAML.
     returns:
         Frozen case split manifest.
     """
@@ -86,4 +111,7 @@ def prepare_training_data(artifact_id: str, cpi_path: str = 'data_report/assets/
     features = client.get_artifact_version(artifact_id)
     previous = client.get_artifact_version(split_artifact_id) if split_artifact_id else None
     targets = prepare_targets_step(features, cpi_path, forecast_path)
-    return create_splits_step(features, targets, seed, previous)
+    splits = create_splits_step(features, targets, seed, previous)
+    if include_text:
+        embed_descriptions_step(features, text_settings_path, after=['create_splits_step'])
+    return splits

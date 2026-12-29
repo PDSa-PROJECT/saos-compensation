@@ -40,3 +40,11 @@ SPLIT_SCHEMA = pa.schema([
     ('group_id', pa.int64()),
     ('cv_fold', pa.int8()),
 ])
+
+EMBEDDING_DIMENSION = 384
+EMBEDDING_SCHEMA = pa.schema([
+    ('case_id', pa.int64()),
+    *((f'{field}_embedding', pa.list_(pa.float32(), EMBEDDING_DIMENSION))
+      for field in ('cause', 'damage', 'limitations')),
+    *((f'{field}_missing', pa.bool_()) for field in ('cause', 'damage', 'limitations')),
+])
