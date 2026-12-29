@@ -26,7 +26,8 @@ class FeaturePreprocessor(BaseEstimator):
         returns:
             This fitted transformer.
         """
-        config = validate_config(settings)
+        # The text block size does not affect tabular columns, so it is not part of this state.
+        config = {"feature_fields": validate_config(settings)["feature_fields"]}
         rules = {field: deepcopy(FIELD_RULES[field]) for field in config["feature_fields"] if field in FIELD_RULES}
         if not rules:
             raise ValueError("At least one non-embedding predictor is required")
@@ -72,10 +73,7 @@ class FeaturePreprocessor(BaseEstimator):
             Mapping containing X, sample_ids, columns and half-open field_columns.
         """
         check_is_fitted(self, "transformers_")
-        if len(records) != len(sample_ids) or not sample_ids or any(
-            not isinstance(value, str) or not value for value in sample_ids
-        ) or len(set(sample_ids)) != len(sample_ids):
-            raise ValueError("Unique string sample IDs must align with nonempty records")
+        validate_samples(records, sample_ids)
         blocks = []
         for field, options in self.field_rules_.items():
             values = field_values(records, field, options)
@@ -116,11 +114,26 @@ class FeaturePreprocessor(BaseEstimator):
             raise ValueError("Artifact does not contain a preprocessor")
         check_is_fitted(state, "transformers_")
         if settings is not None:
-            config = validate_config(settings)
-            saved = state.settings_
-            if config != saved:
+            if validate_config(settings)["feature_fields"] != state.settings_["feature_fields"]:
                 raise ValueError("Incompatible preprocessing configuration or field order")
         return state
+
+
+def validate_samples(records, sample_ids):
+    """Require one unique stable ID per record.
+
+    args:
+        records: Predictor mappings in sample order.
+        sample_ids: Candidate IDs aligned with records.
+
+    returns:
+        None.
+    """
+    if len(records) != len(sample_ids) or not sample_ids or any(
+        not isinstance(value, str) or not value for value in sample_ids
+    ) or len(set(sample_ids)) != len(sample_ids):
+        raise ValueError("Unique string sample IDs must align with nonempty records")
+
 
 def field_values(records, field, settings):
     """Validate one selected predictor without reading unrelated input fields.

@@ -1,15 +1,16 @@
-"""Typed model-input selection without configurable transformation policies."""
+"""Typed model-input selection and text representation settings."""
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
-from saos_dataset.settings import Settings
+from saos_dataset.settings import NonblankString, Settings
 from .transforms.rules import FIELD_RULES, TEXT_FIELDS
 
 
 class PreprocessingSettings(Settings):
-    """An ordered allowlist of original predictors, separate from fitted state."""
+    """An ordered allowlist of original predictors and the size of text blocks."""
 
     feature_fields: list[str]
+    pca_components: int = Field(ge=0)
 
     @field_validator("feature_fields")
     @classmethod
@@ -31,3 +32,11 @@ class PreprocessingSettings(Settings):
             if field not in FIELD_RULES and field not in TEXT_FIELDS:
                 raise ValueError(f"Unsupported predictor: {field}")
         return value
+
+
+class TextFeatureSettings(Settings):
+    """Encoder identity of text predictors."""
+
+    model: NonblankString
+    revision: NonblankString
+    max_length: int = Field(ge=4)

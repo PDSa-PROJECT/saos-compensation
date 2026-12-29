@@ -1,0 +1,4 @@
+# Encoder for the text fields selected in model_input.yaml; device and batch size come from .env.
+model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+max_length: 128 # Longer texts use all token windows.
