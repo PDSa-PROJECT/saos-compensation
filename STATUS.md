@@ -6,7 +6,7 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
-Added a case-award resolver for classified rulings. It retains the award source, distinguishes zero from an unresolved award, and does not change the ZenML pipelines.
+The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The local workflow passed with controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
 
 The marimo data report has two dataset selections: the chapter 4 selection (target review of the raw/target dataset) and a separate processed-dataset dropdown before chapter 5, defaulting to the reviewed 100-judgment extract_features dataset of 2026-12-18; chapters 5–8 will read from that selection.
 
@@ -100,8 +100,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-12-15: Revised the data report prose without changing data, assets, charts or code (verified by AST comparison and the review CSV checksum). Removed obvious statements, added legal context and analytic interpretation of the chart tendencies and the target-quality review, then ran two sentence-level reviewer/writer rounds focused on AI-sounding phrasing, redundancy and factual consistency with the frozen figures. Placeholder sections 4–8 remain empty; download date and script name are still missing from section 3.
 
 - 2026-12-18: Added a separate processed-dataset dropdown before chapter 5 of data_report_nb.py, listing the same discovered Parquet files and defaulting to 2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet; a footer-only check confirms schema, stage and row count and exposes processed_path for chapters 5–8. Chapter 4 keeps its own selection. Verified marimo check --strict and in the browser against the S3 prefix (default preselected, 100 rows, extract_features). Chapters 5–8 do not yet use the selection.
 
@@ -200,3 +198,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-20: Removed report section 7.3 (quote and section checks): its table, the quote-check fields of the feature loader and 7_quote_checks.md. The quote-check result (all 67/239 quotes verbatim, none with amounts) and the unverified indirect-disclosure caveat moved into 7_intro.md; 6.3 and 7 intro references to 7.3 dropped.
 
 - 2026-12-29: Added and tested case-award resolution for dismissed appeals, amendments, claim dismissals and vacated rulings. Ruling classification and ZenML integration remain pending.
+
+- 2026-12-30: Added case assembly, case-based feature extraction and training preparation. An isolated local ZenML smoke test verified artifact handoffs, split reuse and embedding reuse with controlled external boundaries. Live review and S3 verification, manual incident review and model fitting remain pending.
