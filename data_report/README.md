@@ -6,10 +6,10 @@
 Run from the repository root:
 
 ```bash
-AWS_PROFILE=saos-team uv run --no-sync marimo run data_report/data_report_nb.py -- --directory s3://saos-compensation-bucket-549048581262-eu-north-1-an/saos_team_aws
+AWS_PROFILE=saos-team uv run --no-sync marimo run data_report/data_report_nb.py
 ```
 
-Then click **Przeglądaj / odśwież**.
+For files in S3, open **Pobierz zbiór danych**, paste one exact `.parquet` object URI (see the [dataset list](../docs/data-report.md#datasets)), and click **Pobierz z S3**. Then click **Przeglądaj / odśwież** for the local destination and select a downloaded file. Already-local files need no AWS profile.
 
 ## Report descriptions
 

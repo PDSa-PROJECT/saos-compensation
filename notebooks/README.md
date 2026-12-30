@@ -23,3 +23,5 @@ uv run --no-sync marimo run notebooks/explore_dataset.py
 ```
 
 Choose a dataset from `saos_datasets/`, or enter another folder and click **Browse / refresh**. Set filters and click **Apply**. To see the full judgment and saved results, select a row and click **Inspect judgment**. The explorer does not run any pipeline stages.
+
+For datasets stored in S3, sync `--group s3`, launch with your AWS profile, and use **Download a dataset** with an exact `s3://bucket/key.parquet` URI. Then **Browse / refresh** the local download directory and pick the file. The explorer never scans S3 directly.
