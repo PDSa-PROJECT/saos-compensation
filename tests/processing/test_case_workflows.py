@@ -161,6 +161,11 @@ def run_smoke(output_directory):
     assert vectors.num_rows == 40 and vectors['damage_embedding'].type.list_size == EMBEDDING_DIMENSION
     matrix = pq.read_table(version(trained, 'prepare_training_data').load().uri)
     assert set(matrix['case_id'].to_pylist()) == {key for key in range(1, 41) if key % 3}
+    reused = run(prepare.prepare_training_data, artifact_id=str(version(reviewed, 'extract_features').id),
+                 split_artifact_id=str(split.id), include_text=True,
+                 embeddings_artifact_id=str(version(trained, 'embed_descriptions').id))
+    assert 'embed_descriptions_step' not in reused.steps
+    assert pq.read_table(version(reused, 'prepare_training_data').load().uri).equals(matrix, check_metadata=False)
 
 
 if __name__ == '__main__':

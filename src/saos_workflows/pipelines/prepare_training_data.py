@@ -115,6 +115,12 @@ def prepare_training_data_step(features: ParquetArtifact, targets: ParquetArtifa
     target_rows = read_table(targets, input_version('targets'), CASE_TARGET_SCHEMA).to_pylist()
     manifest = read_table(splits, input_version('splits'), SPLIT_SCHEMA).to_pylist()
     vector_table = read_table(embeddings, input_version('embeddings'), EMBEDDING_SCHEMA) if embeddings else None
+    if vector_table is not None:
+        vector_metadata = provenance(vector_table.schema)
+        source_id = str(input_version('features').id)
+        if (vector_metadata.get('stage') != 'embed_descriptions'
+                or vector_metadata['upstream_artifact_ids']['features'] != [source_id]):
+            raise ValueError('Embedding artifact was produced from a different feature artifact')
     rows = source.to_pylist()
     validate_manifest(rows, manifest)
     if same_text_subset:
@@ -140,7 +146,7 @@ def prepare_training_data(artifact_id: str, cpi_path: str = 'data_report/assets/
                           seed: int = 42, include_text: bool = False,
                           text_settings_path: str = 'configs/training/text_features.yaml',
                           model_input_path: str = 'configs/training/model_input.yaml',
-                          same_text_subset: bool = False) -> ParquetArtifact:
+                          same_text_subset: bool = False, embeddings_artifact_id: str | None = None) -> ParquetArtifact:
     """Prepare targets, partitions and model inputs without training a regressor.
 
     args:
@@ -153,14 +159,21 @@ def prepare_training_data(artifact_id: str, cpi_path: str = 'data_report/assets/
         text_settings_path: Encoder settings YAML.
         model_input_path: Predictor allowlist and PCA settings YAML.
         same_text_subset: Use only text-eligible cases for a fair tabular baseline.
+        embeddings_artifact_id: Exact saved embedding artifact to reuse in text mode.
     returns:
         Prepared matrices; component artifacts are also available on the run.
     """
     client = Client()
+    if embeddings_artifact_id and not include_text:
+        raise ValueError('Reusing an embedding artifact requires include_text=True')
     features = client.get_artifact_version(artifact_id)
     previous = client.get_artifact_version(split_artifact_id) if split_artifact_id else None
     targets = prepare_targets_step(features, cpi_path, forecast_path)
     splits = create_splits_step(features, targets, seed, previous)
-    vectors = embed_descriptions_step(features, text_settings_path, after=['create_splits_step']) if include_text else None
+    vectors = None
+    if embeddings_artifact_id:
+        vectors = client.get_artifact_version(embeddings_artifact_id)
+    elif include_text:
+        vectors = embed_descriptions_step(features, text_settings_path, after=['create_splits_step'])
     matrix, _ = prepare_training_data_step(features, targets, splits, model_input_path, vectors, same_text_subset)
     return matrix
