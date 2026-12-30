@@ -5,9 +5,7 @@ import json
 from decimal import Decimal
 from pathlib import Path
 import runpy
-from types import ModuleType, SimpleNamespace
-from datetime import datetime, timezone
-import sys
+from types import SimpleNamespace
 
 import pytest
 import pyarrow.parquet as pq
@@ -56,59 +54,42 @@ def test_picker_labels_sort_and_preserve_duplicate_and_legacy_files(tmp_path):
     assert all(path.exists() for path in files)
 
 
-def test_s3_picker_waits_for_browse_and_preserves_exact_object_uri(tmp_path, monkeypatch):
-    """List remote files and read their footers only after explicit Browse.
+def test_s3_download_requires_submission_and_picker_uses_local_files(tmp_path, monkeypatch):
+    """Keep remote transfer separate from browsing and selecting a dataset.
 
     args:
-        tmp_path: Local fixture returned by the controlled S3 filesystem.
-        monkeypatch: S3 filesystem replacement with no network access.
+        tmp_path: Local download directory.
+        monkeypatch: Controlled downloader.
     returns:
         None.
     """
-    path = tmp_path / "cases.parquet"
-    write_rows(path, [])
-    root = "s3://fixture/outputs"
-    key = "fixture/outputs/collect_cases_step/version/cases.parquet"
     calls = []
+    path = tmp_path / "downloaded.parquet"
 
-    def find(prefix, *, detail):
-        """Return one Parquet object and an unrelated file within the prefix.
-
-        args:
-            prefix: Submitted S3 URI.
-            detail: Request for object metadata as well as keys.
-        returns:
-            Object keys and modification metadata.
-        """
-        calls.append(prefix)
-        assert prefix == root and detail
-        return {key: {"LastModified": datetime(2026, 11, 29, tzinfo=timezone.utc)},
-                "fixture/outputs/other.log": {}}
-
-    def open_remote(uri, mode, *, cache_type):
-        """Open the controlled Parquet object for footer inspection.
+    def download(uri, directory):
+        """Simulate a completed download to the chosen local directory.
 
         args:
-            uri: Exact object URI.
-            mode: Binary read mode.
-            cache_type: s3fs read-cache mode.
+            uri: Exact remote object URI.
+            directory: Submitted local destination.
         returns:
-            Seekable file simulating the S3 object.
+            Completed local dataset path.
         """
-        calls.append(uri)
-        assert uri == f"s3://{key}" and mode == "rb" and cache_type == "none"
-        return path.open(mode)
+        calls.append((uri, Path(directory)))
+        write_rows(path, [])
+        return path
 
-    s3fs = ModuleType("s3fs")
-    s3fs.S3FileSystem = lambda **kwargs: SimpleNamespace(find=find, open=open_remote)
-    monkeypatch.setitem(sys.modules, "s3fs", s3fs)
+    monkeypatch.setattr("saos_dataset.storage.s3_download.download_s3_parquet", download)
     app = runpy.run_path(Path(__file__).resolve().parents[2] / "notebooks/explore_dataset.py")["app"]
-    app.run(defs={"directory_form": SimpleNamespace(value=None), "initial_directory": root})
+    directory = {"directory_form": SimpleNamespace(value=None), "initial_directory": str(tmp_path)}
+    app.run(defs=directory)
     assert calls == []
-    _, definitions = app.run(defs={"directory_form": SimpleNamespace(value=root), "initial_directory": root})
-    assert calls == [root, f"s3://{key}"]
-    assert list(definitions["dataset_files"].values()) == [f"s3://{key}"]
-    assert "(file time) | s3 | collect_cases | 0 rows" in next(iter(definitions["dataset_files"]))
+    uri = "s3://fixture/outputs/collect_cases_step/downloaded.parquet"
+    app.run(defs={**directory, "download_form": SimpleNamespace(value={"uri": uri, "directory": str(tmp_path)})})
+    assert calls == [(uri, tmp_path)]
+    _, definitions = app.run(defs={**directory, "directory_form": SimpleNamespace(value=str(tmp_path))})
+    assert list(definitions["dataset_files"].values()) == [str(path)]
+    assert definitions["overview"].value is None
 
 
 @pytest.mark.parametrize("metadata", [None, {

@@ -10,10 +10,10 @@ Sync the notebook and S3 dependencies once, then launch from the repository root
 
 ```bash
 uv sync --locked --group exploration --group s3
-AWS_PROFILE=saos-team uv run --no-sync marimo run data_report/data_report_nb.py -- --directory s3://saos-compensation-bucket-549048581262-eu-north-1-an/saos_team_aws
+AWS_PROFILE=saos-team uv run --no-sync marimo run data_report/data_report_nb.py
 ```
 
-The datasets under the prefix are listed at launch; **Przeglądaj / odśwież** lists them again or from another directory. Three independent dropdowns, always visible, select the datasets below and preselect their defaults.
+If the files are in S3, open **Pobierz zbiór danych**, paste an exact Parquet object URI from the table below, and click **Pobierz z S3**. Repeat for the files you need. Click **Przeglądaj / odśwież** on the local destination (default `saos_datasets`) and select the downloaded files. The three dropdowns only read local files and preselect their defaults if present. No AWS credentials are needed to reopen them.
 
 ## Datasets
 
