@@ -11,7 +11,7 @@ def _():
     args:
         None.
     returns:
-        UI, execution helpers and the three existing pipelines.
+        UI, execution helpers and the five pipelines.
     """
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
@@ -22,11 +22,13 @@ def _():
     from saos_workflows.pipelines.collect_cases import collect_cases
     from saos_workflows.pipelines.find_targets import find_targets
     from saos_workflows.pipelines.extract_features import extract_features
+    from saos_workflows.pipelines.build_case_dataset import build_case_dataset
+    from saos_workflows.pipelines.prepare_training_data import prepare_training_data
     from saos_workflows.execution import run_local_stage, run_s3_stage
     from saos_workflows.progress import log_progress
     from saos_workflows.catalogue import list_stage_datasets
 
-    return Path, ThreadPoolExecutor, UUID, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, run_local_stage, run_s3_stage
+    return Path, ThreadPoolExecutor, UUID, build_case_dataset, collect_cases, extract_features, find_targets, list_stage_datasets, log_progress, mo, prepare_training_data, run_local_stage, run_s3_stage
 
 
 @app.cell
@@ -92,7 +94,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
         version = run.steps[f"{stage}_step"].outputs["output"][0]
         uri = version.load().uri
         log_progress(stage, f"Completed run {run.id}; artifact {version.id}; saved {uri}")
-        return {
+        result = {
             "stage": stage,
             "run_id": str(run.id),
             "run_name": run.name,
@@ -102,6 +104,9 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             "parquet_path": uri,
             "parameters": parameters,
         }
+        if stage == "prepare_training_data":
+            result["split_artifact_id"] = str(run.steps["create_splits_step"].outputs["output"][0].id)
+        return result
 
     def show_result(result, error):
         """Display successful publication separately from execution failures.
@@ -119,7 +124,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             return mo.md("Not run. Submit this stage's form to start it.")
         return mo.vstack([
             mo.callout("Completed. Created artifact details are shown below.", kind="success"),
-            mo.md("**Created Parquet file** — use Browse / refresh in the exploration notebook to select this dataset:"),
+            mo.md("**Created Parquet file**"),
             mo.plain_text(result["parquet_path"]),
             mo.json(result),
         ])
@@ -137,7 +142,7 @@ def _(mo):
         Storage type, local directory and optional registered S3 stack selector.
     """
     output_backend = mo.ui.dropdown(["Local", "S3"], value="Local", label="Output storage")
-    output_directory = mo.ui.text(value="saos_datasets", label="Output directory for all three stages",
+    output_directory = mo.ui.text(value="saos_datasets", label="Output directory for all stages",
                                   full_width=True)
     s3_stack = mo.ui.text(label="Registered ZenML S3 stack name", full_width=True)
     mo.vstack([
@@ -164,7 +169,7 @@ def _(output_backend, output_directory, s3_stack):
         output_directory: Local path input.
         s3_stack: Registered stack name input.
     returns:
-        Backend and destination shared by the three stage forms.
+        Backend and destination shared by all stage forms.
     """
     output_destination = (output_backend.value, output_directory.value if output_backend.value == "Local" else s3_stack.value)
     return (output_destination,)
@@ -312,7 +317,7 @@ def _(catalogue_refresh, collection_result, dataset_selector, mo, output_destina
         "artifact_id": _selector,
         "config_dir": mo.ui.text(value="configs/dataset/processing", label="Processing configuration directory",
                                  full_width=True),
-        "max_rows": mo.ui.text(value="10", label="First N input rows (blank = all)"),
+        "max_rows": mo.ui.text(label="First N input rows (blank = all)"),
         "drop_rejected": mo.ui.checkbox(value=False, label="Drop rows without confirmed targets"),
     }).form(submit_button_label="Find targets")
     mo.vstack([
@@ -321,7 +326,7 @@ def _(catalogue_refresh, collection_result, dataset_selector, mo, output_destina
         Select a saved collection dataset. The latest completed collection is preselected.
         Choose the directory containing `process.yaml`, `basal.yaml`, `features.yaml`
         and `targets.yaml`. Runtime environment overrides still apply.
-        Limits apply before extraction; confirmed zero awards survive filtering.
+        Leave the row limit blank and filtering off to build the case dataset next.
         """),
         _notice,
         target_form,
@@ -359,9 +364,58 @@ def _(execute_stage, extraction_parameters, find_targets, mo, show_result, targe
 
 @app.cell
 def _(catalogue_refresh, dataset_selector, mo, output_destination, target_result):
+    """Prepare the case assembly form without starting work.
+
+    args:
+        catalogue_refresh: Explicit catalogue refresh trigger.
+        dataset_selector: Stage-specific dataset selector.
+        mo: Marimo UI and display functions.
+        output_destination: Selected artifact store.
+        target_result: Optional newly completed target stage.
+    returns:
+        Case form and its selected destination.
+    """
+    _refresh = catalogue_refresh.value
+    case_directory = output_destination
+    _selector, _notice = dataset_selector("find_targets", target_result)
+    case_form = mo.ui.dictionary({"artifact_id": _selector}).form(submit_button_label="Build case dataset")
+    mo.vstack([mo.md("## 3. Build case dataset\nSelect a target artifact made without row limits or filtering."), _notice, case_form])
+    return case_directory, case_form
+
+
+@app.cell
+def _(UUID, build_case_dataset, case_directory, case_form, execute_stage, mo, show_result):
+    """Build cases on explicit submission.
+
+    args:
+        UUID: Artifact ID validator.
+        build_case_dataset: Case assembly pipeline.
+        case_directory: Selected artifact store.
+        case_form: Case assembly submission.
+        execute_stage: Isolated pipeline runner.
+        mo: Marimo progress display.
+        show_result: Publication result renderer.
+    returns:
+        Case artifact summary, if completed.
+    """
+    case_result, _error = None, None
+    if case_form.value is not None:
+        try:
+            _parameters = {"artifact_id": str(UUID(case_form.value["artifact_id"] or ""))}
+            with mo.status.spinner(title="Building cases…"):
+                case_result = execute_stage(build_case_dataset, "build_case_dataset", _parameters, case_directory)
+        except Exception as _exception:
+            _error = f"Case assembly failed: {_exception}"
+    show_result(case_result, _error)
+    return (case_result,)
+
+
+@app.cell
+def _(case_result, catalogue_refresh, dataset_selector, mo, output_destination, target_result):
     """Prepare feature controls without automatically launching the next stage.
 
     args:
+        case_result: Optional completed case assembly summary.
         catalogue_refresh: Explicit catalogue refresh trigger.
         dataset_selector: Readable stage-specific dataset dropdown builder.
         mo: marimo UI and display functions.
@@ -372,22 +426,21 @@ def _(catalogue_refresh, dataset_selector, mo, output_destination, target_result
     """
     feature_directory = output_destination
     _refresh = catalogue_refresh.value
-    _selector, _notice = dataset_selector("find_targets", target_result)
+    _selector, _notice = dataset_selector("build_case_dataset", case_result)
     feature_form = mo.ui.dictionary({
         "artifact_id": _selector,
         "config_dir": mo.ui.text(
             value=target_result["parameters"]["config_dir"] if target_result else "configs/dataset/processing",
             label="Processing configuration directory", full_width=True,
         ),
-        "max_rows": mo.ui.text(value="10", label="First N input rows (blank = all)"),
-        "drop_rejected": mo.ui.checkbox(value=False, label="Keep only eligible feature rows"),
+        "review_model": mo.ui.text(label="Claude model ID (blank = tabular only)"),
     }).form(submit_button_label="Extract features")
     mo.vstack([
         mo.md("""
-        ## 3. Extract features
-        Select a saved target-extraction dataset. The latest completed target output is preselected.
-        This stage can load Basal and locality data. Dropping ineligible rows also
-        omits invalid debug attempts. Inputs remain intact.
+        ## 4. Extract features
+        Select a saved case dataset. Set an explicit review model to extract and review
+        descriptions. That mode sends candidate descriptions and their evidence to Anthropic
+        and requires `ANTHROPIC_API_KEY`. Tabular-only extraction does not run Basal or Claude.
         """),
         _notice,
         feature_form,
@@ -414,13 +467,75 @@ def _(execute_stage, extract_features, extraction_parameters, feature_directory,
     _error = None
     if feature_form.value is not None:
         try:
-            _parameters = extraction_parameters(feature_form.value)
+            _values = feature_form.value
+            _parameters = extraction_parameters({**_values, "max_rows": "", "drop_rejected": False})
+            _parameters.pop("max_rows")
+            _parameters.pop("drop_rejected")
+            _parameters["review_model"] = _values["review_model"].strip() or None
             with mo.status.spinner(title="Extracting features…"):
                 feature_result = execute_stage(extract_features, "extract_features", _parameters, feature_directory)
         except Exception as _exception:
             _error = f"Feature extraction failed: {_exception}"
     show_result(feature_result, _error)
     return (feature_result,)
+
+
+@app.cell
+def _(catalogue_refresh, dataset_selector, feature_result, mo, output_destination):
+    """Prepare training data controls without starting a pipeline.
+
+    args:
+        catalogue_refresh: Explicit catalogue refresh trigger.
+        dataset_selector: Stage-specific dataset selector.
+        feature_result: Optional completed feature stage summary.
+        mo: Marimo UI and display functions.
+        output_destination: Selected artifact store.
+    returns:
+        Training data form and its selected destination.
+    """
+    _refresh = catalogue_refresh.value
+    training_directory = output_destination
+    _selector, _notice = dataset_selector("extract_features", feature_result)
+    training_form = mo.ui.dictionary({
+        "artifact_id": _selector,
+        "forecast_path": mo.ui.text(label="Optional CPI forecast CSV"),
+        "split_artifact_id": mo.ui.text(label="Frozen split artifact UUID (required for reviewed features)"),
+        "include_text": mo.ui.checkbox(label="Include text embeddings"),
+        "same_text_subset": mo.ui.checkbox(label="Use only text-eligible cases for a tabular comparison"),
+    }).form(submit_button_label="Prepare training data")
+    mo.vstack([mo.md("## 5. Prepare training data"), _notice, training_form])
+    return training_directory, training_form
+
+
+@app.cell
+def _(UUID, execute_stage, mo, prepare_training_data, show_result, training_directory, training_form):
+    """Prepare the model inputs on explicit submission.
+
+    args:
+        UUID: Artifact ID validator.
+        execute_stage: Isolated pipeline runner.
+        mo: Marimo progress display.
+        prepare_training_data: Training preparation pipeline.
+        show_result: Publication result renderer.
+        training_directory: Selected artifact store.
+        training_form: Training preparation submission.
+    returns:
+        Training data artifact summary, if completed.
+    """
+    training_result, _error = None, None
+    if training_form.value is not None:
+        try:
+            _values = training_form.value
+            _split = _values["split_artifact_id"].strip()
+            _parameters = {**_values, "artifact_id": str(UUID(_values["artifact_id"] or "")),
+                           "split_artifact_id": str(UUID(_split)) if _split else None,
+                           "forecast_path": _values["forecast_path"].strip() or None}
+            with mo.status.spinner(title="Preparing training data…"):
+                training_result = execute_stage(prepare_training_data, "prepare_training_data", _parameters, training_directory)
+        except Exception as _exception:
+            _error = f"Training preparation failed: {_exception}"
+    show_result(training_result, _error)
+    return (training_result,)
 
 
 if __name__ == "__main__":
