@@ -6,7 +6,7 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
-The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The local workflow passed with controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
+The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The notebook runs the stages individually or in order from one submission. Local tests use controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
 
 The marimo data report has two dataset selections: the chapter 4 selection (target review of the raw/target dataset) and a separate processed-dataset dropdown before chapter 5, defaulting to the reviewed 100-judgment extract_features dataset of 2026-12-18; chapters 5–8 will read from that selection.
 
@@ -100,8 +100,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-12-18: Added a separate processed-dataset dropdown before chapter 5 of data_report_nb.py, listing the same discovered Parquet files and defaulting to 2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet; a footer-only check confirms schema, stage and row count and exposes processed_path for chapters 5–8. Chapter 4 keeps its own selection. Verified marimo check --strict and in the browser against the S3 prefix (default preselected, 100 rows, extract_features). Chapters 5–8 do not yet use the selection.
 
 - 2026-12-18: Restricted chapter 4 of data_report_nb.py (court-level, year and city charts, target coverage, target-quality review and their descriptions) to the 2026-12-12 find_targets dataset (2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19.parquet). Applying any other dataset hides that content and shows a note naming the required file; the metadata panel and judgment explorer still work for any dataset. Verified marimo check --strict and in the browser on S3 with the Basal-only extract_features dataset (chapter 4 hidden) and the find_targets dataset (charts and texts shown).
 
@@ -200,3 +198,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-29: Added and tested case-award resolution for dismissed appeals, amendments, claim dismissals and vacated rulings. Ruling classification and ZenML integration remain pending.
 
 - 2026-12-30: Added case assembly, case-based feature extraction and training preparation. An isolated local ZenML smoke test verified artifact handoffs, split reuse and embedding reuse with controlled external boundaries. Live review and S3 verification, manual incident review and model fitting remain pending.
+
+- 2026-12-30: Added one-click notebook execution of the five ZenML pipelines. Verified exact artifact handoffs, optional split reuse and stopping at the first failure with mocked stages.

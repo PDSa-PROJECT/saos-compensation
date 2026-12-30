@@ -92,6 +92,65 @@ def test_opening_notebook_does_not_run_pipelines(runner):
     assert all(definitions[f"{stage}_result"] is None for stage in ("collection", "target", "case", "feature", "training"))
     assert definitions["target_form"].value is None
     assert definitions["feature_form"].value is None
+    assert definitions["workflow_form"].value is None
+
+
+@pytest.mark.parametrize("review_model", ["", "controlled-review"])
+def test_run_all_passes_exact_artifacts_in_order(runner, review_model):
+    """Run each stage once in order and reuse the split for the optional text pass.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        review_model: Optional model ID selected by the user.
+    returns:
+        None.
+    """
+    app, calls, identifiers = runner
+    values = {"start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+              "max_records": 200, "timeout": 30.0, "drop_rejected": False, "config_dir": "configs/dataset/processing",
+              "forecast_path": "", "review_model": review_model}
+    _, definitions = app.run(defs={"workflow_form": SimpleNamespace(value=values),
+                                  "workflow_directory": ("Local", "saos_datasets")})
+    stages = ["collect_cases", "find_targets", "build_case_dataset", "extract_features", "prepare_training_data"]
+    assert [stage for stage, _ in calls] == stages + (stages[-2:] if review_model else [])
+    assert [parameters["artifact_id"] for _, parameters in calls[1:5]] == [identifiers[name] for name in stages[:-1]]
+    assert calls[1][1].get("max_rows") is None and not calls[1][1].get("drop_rejected")
+    if review_model:
+        assert calls[-2][1]["artifact_id"] == identifiers["build_case_dataset"]
+        assert calls[-1][1]["include_text"] is True
+        assert calls[-1][1]["split_artifact_id"] == definitions["workflow_results"][4]["split_artifact_id"]
+
+
+def test_run_all_stops_at_failed_stage(runner, monkeypatch):
+    """A failure must not trigger downstream work or hide earlier artifacts.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        monkeypatch: Controlled stage failure.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+
+    def fail(**parameters):
+        """Simulate a target-stage failure after collection.
+
+        args:
+            parameters: Unused target inputs.
+        returns:
+            None; raises RuntimeError.
+        """
+        raise RuntimeError("controlled target failure")
+
+    monkeypatch.setattr("saos_workflows.pipelines.find_targets.find_targets", fail)
+    values = {"start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+              "max_records": 200, "timeout": 30.0, "drop_rejected": False, "config_dir": "configs/dataset/processing",
+              "forecast_path": "", "review_model": ""}
+    outputs, definitions = app.run(defs={"workflow_form": SimpleNamespace(value=values),
+                                        "workflow_directory": ("Local", "saos_datasets")})
+    assert [stage for stage, _ in calls] == ["collect_cases"]
+    assert [result["stage"] for result in definitions["workflow_results"]] == ["collect_cases"]
+    assert "controlled target failure" in "".join(getattr(output, "text", "") for output in outputs)
 
 
 def test_saved_dataset_dropdowns_keep_exact_ids_without_running(runner, monkeypatch):

@@ -119,7 +119,9 @@ Input dropdowns list eligible registered datasets from the upstream stage by dat
 
 Each completed stage displays its run name/ID, artifact-version UUID, output directory, dated filename and complete Parquet path. Browse the selected output root in the exploration notebook to choose a dataset by its readable label. ZenML creates unique stage/run subdirectories below the chosen root; existing outputs stay at their original locations and remain addressable by artifact UUID.
 
-Opening the app and editing controls do not run a pipeline. Changing the output destination rebuilds the forms with no pending submission. A successful upstream run preselects its result in the next form but does not run it. Stage execution uses a worker thread so synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop.
+Use **Run all pipelines** to submit the full sequence with one form. It passes exact outputs between stages and stops on failure, leaving previous artifacts available. If you enter a review model, it prepares the tabular split first and reuses it for the reviewed text pass.
+
+Opening the app and editing controls do not run a pipeline. Changing the output destination rebuilds the forms with no pending submission. In individual mode, a successful upstream run preselects its result in the next form but does not run it. Stage execution uses a worker thread so synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop.
 
 ## Explore local or S3 Parquet in the browser
 

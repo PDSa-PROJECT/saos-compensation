@@ -46,6 +46,39 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
     returns:
         Extraction parameter builder, stage executor and result renderer.
     """
+    def processing_directory(location):
+        """Resolve the directory and validate the required processing files.
+
+        args:
+            location: Submitted processing configuration directory.
+        returns:
+            Absolute processing configuration directory.
+        """
+        if not location.strip():
+            raise ValueError("Choose a processing configuration directory.")
+        directory = Path(location.strip()).expanduser().resolve()
+        for name in ("process.yaml", "basal.yaml", "features.yaml", "targets.yaml"):
+            if not (directory / name).is_file():
+                raise ValueError(f"Missing processing configuration: {directory / name}")
+        return str(directory)
+
+    def collection_parameters(values):
+        """Prepare collection inputs for either submission mode.
+
+        args:
+            values: Submitted acquisition controls.
+        returns:
+            Collection arguments.
+        """
+        return {
+            "start_date": values["start_date"].isoformat(),
+            "end_date": values["end_date"].isoformat(),
+            "phrases": [line.strip() for line in values["phrases"].splitlines() if line.strip()],
+            "max_records": values["max_records"],
+            "timeout": values["timeout"],
+            "drop_rejected": values["drop_rejected"],
+        }
+
     def extraction_parameters(values):
         """Validate submitted input identity and resolve its configuration directory.
 
@@ -57,19 +90,13 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
         if not values["artifact_id"]:
             raise ValueError("Select an input dataset before running this stage.")
         artifact_id = str(UUID(values["artifact_id"].strip()))
-        location = values["config_dir"].strip()
-        if not location:
-            raise ValueError("Choose a processing configuration directory.")
-        directory = Path(location).expanduser().resolve()
-        for name in ("process.yaml", "basal.yaml", "features.yaml", "targets.yaml"):
-            if not (directory / name).is_file():
-                raise ValueError(f"Missing processing configuration: {directory / name}")
+        directory = processing_directory(values["config_dir"])
         limit = values["max_rows"].strip()
         if limit and (not limit.isascii() or not limit.isdecimal() or int(limit) <= 0):
             raise ValueError("Max rows must be a positive integer, or blank for all rows.")
         return {
             "artifact_id": artifact_id,
-            "config_dir": str(directory),
+            "config_dir": directory,
             "max_rows": int(limit) if limit else None,
             "drop_rejected": values["drop_rejected"],
         }
@@ -129,7 +156,7 @@ def _(Path, ThreadPoolExecutor, UUID, log_progress, mo, run_local_stage, run_s3_
             mo.json(result),
         ])
 
-    return execute_stage, extraction_parameters, show_result
+    return collection_parameters, execute_stage, extraction_parameters, processing_directory, show_result
 
 
 @app.cell
@@ -228,24 +255,137 @@ def _(list_stage_datasets, mo):
 
 
 @app.cell
-def _(mo, output_destination):
+def _(mo):
+    """Create consistent acquisition controls without triggering a run.
+
+    args:
+        mo: Marimo form components.
+    returns:
+        Function producing fresh acquisition controls for a form.
+    """
+    def collection_controls(default_cap):
+        """Create acquisition controls with a mode-specific default cap.
+
+        args:
+            default_cap: Default maximum fetched records.
+        returns:
+            Collection form fields.
+        """
+        return {
+            "start_date": mo.ui.date(value="2020-01-01", label="First judgment date"),
+            "end_date": mo.ui.date(value="2020-12-31", label="Last judgment date"),
+            "phrases": mo.ui.text_area(value="zadośćuczynienie", label="Search phrases — one per line"),
+            "max_records": mo.ui.number(start=0, step=1, value=default_cap, label="Maximum fetched records (0 = all)"),
+            "timeout": mo.ui.number(start=0.1, step=0.1, value=30.0, label="HTTP timeout (seconds)"),
+            "drop_rejected": mo.ui.checkbox(value=False, label="Drop filtered/rejected rows at collection"),
+        }
+
+    return (collection_controls,)
+
+
+@app.cell
+def _(collection_controls, mo, output_destination):
+    """Present a single submission for the full workflow.
+
+    args:
+        collection_controls: Acquisition field factory.
+        mo: Marimo UI and display functions.
+        output_destination: Selected artifact store.
+    returns:
+        Workflow form and its selected destination.
+    """
+    workflow_directory = output_destination
+    workflow_form = mo.ui.dictionary({
+        **collection_controls(200),
+        "config_dir": mo.ui.text(value="configs/dataset/processing", label="Processing configuration directory"),
+        "forecast_path": mo.ui.text(label="Optional CPI forecast CSV"),
+        "review_model": mo.ui.text(label="Claude model ID (blank = tabular only)"),
+    }).form(submit_button_label="Run all pipelines")
+    mo.vstack([mo.md("""
+    ## Run all pipelines
+    Collect cases → Find targets → Build case dataset → Extract features → Prepare training data.
+
+    A review model adds a reviewed text pass after tabular preparation, using the same split.
+    It requires `ANTHROPIC_API_KEY` and sends candidate descriptions and their evidence to Anthropic.
+    Preparation needs at least seven independent incident groups. If a stage fails, earlier outputs remain available.
+    """), workflow_form])
+    return workflow_directory, workflow_form
+
+
+@app.cell
+def _(build_case_dataset, collect_cases, collection_parameters, execute_stage, extract_features, find_targets,
+      mo, prepare_training_data, processing_directory, workflow_directory, workflow_form):
+    """Run the submitted workflow in order and retain completed artifact references.
+
+    args:
+        build_case_dataset: Case assembly pipeline.
+        collect_cases: Acquisition pipeline.
+        collection_parameters: Shared acquisition input builder.
+        execute_stage: Isolated stage runner.
+        extract_features: Case feature pipeline.
+        find_targets: Judgment target pipeline.
+        mo: Marimo progress and result display.
+        prepare_training_data: Training preparation pipeline.
+        processing_directory: Processing configuration validator.
+        workflow_directory: Selected artifact store.
+        workflow_form: Explicit workflow submission.
+    returns:
+        Completed stage summaries, even if a later stage fails.
+    """
+    workflow_results = []
+    _result_widgets = []
+    if workflow_form.value is not None:
+        def _run(pipeline, **parameters):
+            """Run one stage and save its result before starting the next one.
+
+            args:
+                pipeline: Decorated pipeline callable.
+                parameters: Explicit inputs for that stage.
+            returns:
+                Completed artifact summary.
+            """
+            with mo.status.spinner(title=f"Running {_stage_labels[pipeline]}…"):
+                result = execute_stage(pipeline, _stage_labels[pipeline], parameters, workflow_directory)
+            workflow_results.append(result)
+            return result
+
+        _stage_labels = {collect_cases: "collect_cases", find_targets: "find_targets",
+                         build_case_dataset: "build_case_dataset", extract_features: "extract_features",
+                         prepare_training_data: "prepare_training_data"}
+        try:
+            _values = workflow_form.value
+            _config = processing_directory(_values["config_dir"])
+            _forecast = _values["forecast_path"].strip() or None
+            _model = _values["review_model"].strip() or None
+            _collection = _run(collect_cases, **collection_parameters(_values))
+            _targets = _run(find_targets, artifact_id=_collection["artifact_id"], config_dir=_config)
+            _cases = _run(build_case_dataset, artifact_id=_targets["artifact_id"])
+            _features = _run(extract_features, artifact_id=_cases["artifact_id"], config_dir=_config)
+            _baseline = _run(prepare_training_data, artifact_id=_features["artifact_id"], forecast_path=_forecast)
+            if _model:
+                _reviewed = _run(extract_features, artifact_id=_cases["artifact_id"], config_dir=_config, review_model=_model)
+                _run(prepare_training_data, artifact_id=_reviewed["artifact_id"], forecast_path=_forecast,
+                     split_artifact_id=_baseline["split_artifact_id"], include_text=True)
+        except Exception as _error:
+            _result_widgets.append(mo.callout(mo.plain_text(f"Workflow stopped: {_error}"), kind="danger"))
+        _result_widgets.extend(mo.json(result) for result in workflow_results)
+    mo.vstack(_result_widgets)
+    return (workflow_results,)
+
+
+@app.cell
+def _(collection_controls, mo, output_destination):
     """Present collection controls without executing requests on control changes.
 
     args:
+        collection_controls: Acquisition field factory.
         mo: marimo UI and display functions.
         output_destination: Shared backend and destination selection.
     returns:
         Submitted collection form.
     """
     collection_directory = output_destination
-    collection_form = mo.ui.dictionary({
-        "start_date": mo.ui.date(value="2020-01-01", label="First judgment date"),
-        "end_date": mo.ui.date(value="2020-12-31", label="Last judgment date"),
-        "phrases": mo.ui.text_area(value="zadośćuczynienie", label="Search phrases — one per line"),
-        "max_records": mo.ui.number(start=0, step=1, value=4, label="Maximum fetched records (0 = all)"),
-        "timeout": mo.ui.number(start=0.1, step=0.1, value=30.0, label="HTTP timeout (seconds)"),
-        "drop_rejected": mo.ui.checkbox(value=False, label="Drop filtered/rejected rows"),
-    }).form(submit_button_label="Collect cases")
+    collection_form = mo.ui.dictionary(collection_controls(4)).form(submit_button_label="Collect cases")
     mo.vstack([
         mo.md("""
         Submit each stage separately. Collection accesses SAOS, targets use MiniLM,
@@ -263,13 +403,14 @@ def _(mo, output_destination):
 
 
 @app.cell
-def _(collect_cases, collection_directory, collection_form, execute_stage, mo, show_result):
+def _(collect_cases, collection_directory, collection_form, collection_parameters, execute_stage, mo, show_result):
     """Execute collection only from its submitted form snapshot.
 
     args:
         collect_cases: Existing collection pipeline.
         collection_directory: Destination captured when preparing the form.
         collection_form: Explicit collection submission.
+        collection_parameters: Shared collection input builder.
         execute_stage: Blocking stage execution with event-loop isolation.
         mo: marimo progress display.
         show_result: Publication result display.
@@ -280,15 +421,7 @@ def _(collect_cases, collection_directory, collection_form, execute_stage, mo, s
     _error = None
     if collection_form.value is not None:
         try:
-            _values = collection_form.value
-            _parameters = {
-                "start_date": _values["start_date"].isoformat(),
-                "end_date": _values["end_date"].isoformat(),
-                "phrases": [line.strip() for line in _values["phrases"].splitlines() if line.strip()],
-                "max_records": _values["max_records"],
-                "timeout": _values["timeout"],
-                "drop_rejected": _values["drop_rejected"],
-            }
+            _parameters = collection_parameters(collection_form.value)
             with mo.status.spinner(title="Collecting cases…"):
                 collection_result = execute_stage(collect_cases, "collect_cases", _parameters, collection_directory)
         except Exception as _exception:
