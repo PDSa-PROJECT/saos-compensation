@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The notebook runs the stages individually or in order from one submission. Local tests use controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
+
 The marimo data report has two dataset selections: the chapter 4 selection (target review of the raw/target dataset) and a separate processed-dataset dropdown before chapter 5, defaulting to the reviewed 100-judgment extract_features dataset of 2026-12-18; chapters 5–8 will read from that selection.
 
 Added data_report/data_report_nb.py, the interactive marimo data report: the theory from data_report.ipynb (sections 1–3 with both diagrams), then dataset selection from a copy of notebooks/explore_dataset.py, and the outline of analysis sections 4–8 at the end. Relative dataset directories, including the default saos_datasets, resolve against the repository root, so it runs from data_report/ or the root. The original explorer and its tests are unchanged.
@@ -98,108 +100,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-11-17: Registered native GitHub stack #69 with ordered PRs [66, 67, 68] after confirming all had stack=null despite correct chained bases. Independently verified each membership/position and the stack base main. No merge, auto-merge, rebase or source changes; runtime tests were not repeated for metadata-only organization.
-
-- 2026-11-17: Added required nonnegative integer context_words_before and context_words_after under targets.yaml embedding, preserving the current 5/5 defaults and allowing asymmetric or zero context. Propagated both fields through monetary matching and preliminary operative screening without changing encoder settings, model revision or amount/source offsets. Added YAML validation, actual encoder-input, short-sentence/boundary, asymmetric/zero and checkpoint compatibility tests. Updated PROJECT and configuration/output guides. Validation: 566 tests passed, five skipped; source Ruff and whitespace checks passed. Changes are on feat/configurable-amount-context stacked from fix/extraction-amount-contexts; existing datasets were not rewritten and no model inference was rerun.
-
-- 2026-11-17: Opened PR #70 from feat/configurable-amount-context into fix/extraction-amount-contexts after #68. Assigned Marcin-Brzykcy and requested his review. Appended #70 to native stack #69 and independently verified order [66, 67, 68, 70], position 4/4, base/head refs and assignment/reviewer. The implementation commit is 9f331dd; its 566-passed/five-skipped validation remains unchanged. No merge or protection changes.
-
-- 2026-12-08: Diagnosed the squash merge of #71 and verified the PR bases and mergeability for #72, #73, #74 and #76. Confirmed main and the original #71 head have identical file trees and that #74 lacks two documentation commits from #73. Repair of #72 remains pending approval. No GitHub refs or PRs were modified.
-
-- 2026-12-08: Opened GitHub revert PR #77 at the requested scope. Verified its sole parent is the #71 squash commit and its tree exactly matches the pre-squash main tree. Python lint, Python tests and PR title passed in GitHub CI. Landing awaits approval.
-
-- 2026-12-08: Opened PR #78 from the original #71 branch, moved the four open PRs from historical stack #75, and registered native stack #79 in order #78, #72, #73, #74 and #76. Verified all five bases and confirmed GitHub reports #72 mergeable against #78. Revert PR #77 remains open separately. No PR was merged.
-
-- 2026-12-08: Initialized the Jupyter report outline from the assignment brief. Verified that the notebook contains only Markdown headings.
-
-- 2026-12-08: Audited the outline against all six pages of the assignment and checked the relevant pipeline, artifact and preprocessing contracts. Confirmed coverage of the required headings and identified pending report content, including population coverage, record flow, exploration, measurement and limitations. The report still needs a named dataset, visible results and its README path. The notebook and pipeline were left unchanged.
-
-- 2026-12-08: Expanded the data report with a broad predictive question and dataset-independent methods based on the documented pipeline. Added a record-flow table, exploration and validation plans, a data dictionary and the README link. Artifact details, counts, plots and team roles await the report dataset and team input.
-
-- 2026-12-08: Adopted the revised research question about the suitability of SAOS data for compensation estimation. Aligned the study plan, exploration and limitations with data assessment and kept predictive evaluation as future work.
-
-- 2026-12-08: Treated the report question as a descriptive assessment of data quality. Aligned the measures and analysis plan with completeness, agreement with manual review, and comparisons across judgment groups.
-
-- 2026-12-08: Added a sentence introducing the unit, population, measures and comparison in the data report.
-
-- 2026-12-08: Revised the report prose to use impersonal phrasing throughout.
-
-- 2026-12-08: Split the report's source section into acquisition and processing, describing the workflow without command or function names.
-
-- 2026-12-08: Added two inline Mermaid diagrams to the data report, following the documented acquisition and processing flow.
-
-- 2026-12-08: Embedded both Mermaid diagrams as PNG attachments in the notebook and preserved their editable source in Markdown comments.
-
-- 2026-12-08: Removed both diagrams and their attachments from section 3 at the user's request. The acquisition and processing descriptions remain.
-
-- 2026-12-08: Embedded the supplied processing diagram and a matching acquisition diagram as Mermaid-rendered PNG attachments in section 3.
-
-- 2026-12-08: Removed both Mermaid source blocks from the report while retaining their embedded PNG diagrams.
-
-- 2026-12-08: Moved both workflow diagrams to the end of the report and saved them under data_report/assets as smaller PNGs with wrapped labels.
-
-- 2026-12-08: Returned the two external PNG diagrams to their original subsections in section 3.
-
-- 2026-12-08: Verified that the processing subsection describes text extraction and record admission without discussing duplicates or related judgments.
-
-- 2026-12-08: Expanded the report's processing subsection to document MiniLM amount-role matching, Basal feature extraction and review, and the sources of structured features.
-
-- 2026-12-08: Distinguished award reference sentences from other amount-role references in the report and clarified the two-stage comparison order.
-
-- 2026-12-08: Refined the Polish prose through section 3 while preserving the research question, analysis scope, methods, sources and figures.
-
-- 2026-12-08: Simplified sections 4–8 and the data dictionary to short prompts, retaining the existing headings and sections 1–3.
-
-- 2026-12-08: Corrected the processing diagram to start with raw judgment and court metadata records saved as JSON by acquisition.
-
-- 2026-12-08: Branched the processing diagram to show record exclusion at selection, amount extraction and feature review, and added the GUGiK metadata input.
-
-- 2026-12-08: Shortened the selection outline to state the effect of processing on dataset inclusion without repeating exclusion reasons.
-
-- 2026-12-08: Updated the notebook's image reference to the renamed processing diagram showing record exclusion paths.
-
-- 2026-12-13: Copied the dataset explorer to data_report/data_report_nb.py and made relative dataset paths resolve from the repository root via mo.notebook_dir(). Verified from data_report/: marimo check --strict passed, an absolute scratch dataset was listed and the default saos_datasets resolved to the repository root. Existing exploration tests: 23 passed, two skipped. README now documents launching it from the repository root (uv run --no-sync marimo run data_report/data_report_nb.py); a headless root launch returned HTTP 200. Remaining: build report content on top of the explorer; no tests cover the copy.
-
-- 2026-12-13: Copied the theory of data_report.ipynb into data_report_nb.py before dataset selection: study design, research question, analysis plan and data source/processing, embedding both asset diagrams with mo.image. The analysis outline (sections 4–8) follows the explorer, and the selection heading is now Polish. Verified marimo check --strict, a full run from the repository root rendering all sections and images, and exploration tests (23 passed, two skipped). Remaining: dataset-based analysis for sections 4–8.
-
-- 2026-12-13: Added report analysis cells to data_report_nb.py after dataset selection: target retention donut with missing-target reasons, SVG bar/column charts of court level, judgment year and court city (top 15, remainder as text, data tables in an accordion), and a target-quality section. Quality uses 16 manually reviewed judgments of the 2026-12-12 find_targets dataset (operative 7/8 correct, reasoning 0/8), weighted by the operative share into a rough ~68% estimate for positive amounts; examples show the matched sentence and extracted amount. Report reads only narrow columns (about 10 s from S3, cached per dataset). Verified marimo check --strict, a full run against the S3 dataset and a rendered chart preview; exploration tests pass. Remaining: larger labeled sample, zero-target review.
-
-- 2026-12-13: Moved the data_report_nb.py charts into chapter 4 (Selekcja i populacja), split them into one cell per topic, each followed by a markdown placeholder for the description, and replaced the empty donut for collect_cases datasets with a note to select find_targets. Verified on both S3 datasets (collect_cases and find_targets), marimo check --strict and exploration tests.
-
-- 2026-12-13: Translated the user-facing text of data_report_nb.py into Polish: dataset picker and labels, filter form (Polish option labels mapped to the unchanged filter values), dataset metadata, overview tables, judgment preview, chart captions and missing-target reasons, with Polish number formatting. Code, comments, docstrings and raised errors remain English. Verified marimo check --strict and a full filtered run on the S3 find_targets dataset.
-
-- 2026-12-13: Reordered chapter 4 of data_report_nb.py: category distributions (court level, judgment year, court city) come first, followed by target retention and target quality, each still followed by its description placeholder. Verified order in a full S3 run, marimo check --strict and exploration tests.
-
-- 2026-12-13: Added data_report/assets/target_quality_review.csv: a Claude Sonnet 5.5 (medium effort) review of 50 randomly sampled positive targets from the 2026-12-12 find_targets dataset (39 correct, 10 wrong, 1 uncertain due to truncated ruling input) plus 16 illustrative cases reviewed by Claude Opus 5.5. Six model verdicts were spot-checked against ruling texts and agreed. The notebook quality cell now only reads this CSV and estimates accuracy from the random sample: 80% (95% Wilson CI 66–89%), operative 37/39, reasoning 2/10. Model review is not a substitute for human labeling.
-
-- 2026-12-13: Added an SVG chart to the data_report_nb.py target-quality section: share of correct amounts in the random review sample for the operative part, the reasoning and overall, with 95% Wilson interval whiskers and hover tooltips, computed from assets/target_quality_review.csv. Verified marimo check --strict, a rendered preview and exploration tests.
-
-- 2026-12-13: The data_report_nb.py target-quality section now appears only after a dataset is applied, with a note instead of the chart for datasets without target results. Removed the illustrative-row/model-review sentence and the reviewer column from the notebook table; the CSV keeps its reviewer column. Verified with no dataset, collect_cases and find_targets, marimo check --strict and exploration tests.
-
-- 2026-12-13: In data_report_nb.py replaced the generated target-quality introduction with an editable markdown placeholder under the section heading (shown only for datasets with targets) and removed emoji from the verdict column. Verified in headless Chrome against the S3 find_targets dataset: all five SVG charts, the placeholder, chart and table render; exploration tests pass.
-
-- 2026-12-13: Wrote the chapter 4 descriptions under the court-level and judgment-year charts of data_report_nb.py, using counts from the 2026-12-12 find_targets dataset (court levels 40.2/33.1/26.6%, 69.9% of judgments in 2013–2018). The text is static and refers to that dataset. Verified marimo check --strict.
-
-- 2026-12-13: Edited the chapter 4 court-level and year descriptions in data_report_nb.py as requested and wrote the court-city description: concentration in 233 cities (top 15 = 71.0%, ten largest cities = 53.3%, 12 030 of 14 189 appellate judgments there), possible effect of city size on amounts, and the later GUGiK locality-size feature. Counts come from the 2026-12-12 find_targets dataset. Verified marimo check --strict.
-
-- 2026-12-13: Moved the judgment viewer cells of data_report_nb.py to the end of the notebook. Chart descriptions now live in data_report/txt/<dataset file stem>/<topic>.md and are rendered inside their chart cells, so they appear only with their chart and only for the dataset version they describe; missing files show a prompt with the expected path. Moved the three written descriptions to the 2026-12-12 find_targets folder and documented the layout in data_report/README.md. Verified in headless Chrome: viewer order, texts for find_targets, prompts for collect_cases, nothing before selection.
-
-- 2026-12-13: Flattened report descriptions to data_report/txt/<topic>.md (no per-dataset subfolder); they still render inside their chart cells after a dataset is applied. Updated data_report/README.md. Verified marimo check --strict and the loader on existing and missing topics.
-
-- 2026-12-13: Restored per-dataset description folders (data_report/txt/<dataset file stem>/<topic>.md) after flattening them; the folder name marks the dataset version. The txt directory path is now resolved once when the loader cell runs. Verified in headless Chrome: texts for the 2026-12-12 find_targets dataset, prompts for collect_cases, nothing before selection.
-
-- 2026-12-13: Extended the target-quality review to 100 random positive targets of the 2026-12-12 find_targets dataset, pre-assessed by Claude Opus 5.5 (medium effort) with 12000-character ruling excerpts: 75/99 correct (76%), operative 73/80, reasoning 2/19, 1 uncertain. Opus agreed with the earlier Sonnet verdicts on 48 of 50 shared records. The CSV now holds only these 100 rows; the notebook table dropped the sample-type column and the intro text lives in txt/. Manual verification by the user is pending and is not yet stated in the report.
-
-- 2026-12-13: Removed the computed accuracy line and per-part list from the data_report_nb.py quality section (now covered by txt/target_quality_intro.md and the chart) together with the unused helpers. Verified in headless Chrome; exploration tests pass.
-
-- 2026-12-13: The user manually verified the 100-record target-quality review; target_quality_intro.md now states the manual verification and no longer names the CSV file. CSV counts unchanged (75/99 correct).
-
-- 2026-12-13: In data_report_nb.py moved the target coverage donuts from the judgment viewer into the chapter 4 target-retention section (computed over the whole dataset, before the missing-target table) and added a third donut splitting found targets into positive and 0 zł amounts (78.9% positive). Removed the viewer's selection/eligibility and rejection-reason tables with their queries, and the target_quality description placeholder. Verified in headless Chrome; exploration tests pass.
-
-- 2026-12-15: Revised the data report prose without changing data, assets, charts or code (verified by AST comparison and the review CSV checksum). Removed obvious statements, added legal context and analytic interpretation of the chart tendencies and the target-quality review, then ran two sentence-level reviewer/writer rounds focused on AI-sounding phrasing, redundancy and factual consistency with the frozen figures. Placeholder sections 4–8 remain empty; download date and script name are still missing from section 3.
-
-- 2026-12-18: Added a separate processed-dataset dropdown before chapter 5 of data_report_nb.py, listing the same discovered Parquet files and defaulting to 2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet; a footer-only check confirms schema, stage and row count and exposes processed_path for chapters 5–8. Chapter 4 keeps its own selection. Verified marimo check --strict and in the browser against the S3 prefix (default preselected, 100 rows, extract_features). Chapters 5–8 do not yet use the selection.
 
 - 2026-12-18: Restricted chapter 4 of data_report_nb.py (court-level, year and city charts, target coverage, target-quality review and their descriptions) to the 2026-12-12 find_targets dataset (2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19.parquet). Applying any other dataset hides that content and shows a note naming the required file; the metadata panel and judgment explorer still work for any dataset. Verified marimo check --strict and in the browser on S3 with the Basal-only extract_features dataset (chapter 4 hidden) and the find_targets dataset (charts and texts shown).
 
@@ -294,3 +194,9 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-20: Reviewed chapter 4.6 and 5–8 report texts against the 2026-12-12 find_targets and 2026-12-18 Basal/reviewed datasets. Fixed counts in 6.1 (47 amounts below 20 tys. zł, 18 at or above 100 tys. zł) and 8.1 (7 of 10 understatements omit amounts, 8 of 9 unwarranted amounts and 12 of 14 overstated/unwarranted amounts come from the reasoning; prior-payment overstatement added); other figures and Wilson intervals confirmed. Rewrote texts in a formal impersonal style. Merged former 4.7 (target quality) into 7.1: chart now adds ruling/reasoning/total groups and the reviewed-amounts table, target_quality_intro.md removed, 4.8–4.9 renumbered to 4.7–4.8 and cross-references updated. Added a contribution table before the annex.
 
 - 2026-12-20: Removed report section 7.3 (quote and section checks): its table, the quote-check fields of the feature loader and 7_quote_checks.md. The quote-check result (all 67/239 quotes verbatim, none with amounts) and the unverified indirect-disclosure caveat moved into 7_intro.md; 6.3 and 7 intro references to 7.3 dropped.
+
+- 2026-12-29: Added and tested case-award resolution for dismissed appeals, amendments, claim dismissals and vacated rulings. Ruling classification and ZenML integration remain pending.
+
+- 2026-12-30: Added case assembly, case-based feature extraction and training preparation. An isolated local ZenML smoke test verified artifact handoffs, split reuse and embedding reuse with controlled external boundaries. Live review and S3 verification, manual incident review and model fitting remain pending.
+
+- 2026-12-30: Added one-click notebook execution of the five ZenML pipelines. Verified exact artifact handoffs, optional split reuse and stopping at the first failure with mocked stages.

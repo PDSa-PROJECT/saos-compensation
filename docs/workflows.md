@@ -1,16 +1,18 @@
 # Local judgment pipelines
 
-`saos_workflows.pipelines` contains three independent ZenML pipelines: `collect_cases`, `find_targets` and `extract_features`. Each module owns its step and stage-specific helpers; there is no operations layer. Shared dataset logic, row schema, validation and serialization stay in `saos_dataset`. `saos_workflows.artifacts` bridges plain Parquet files to ZenML's configured artifact store without introducing separate local/S3 storage classes. Run the pipelines separately and explicitly select an upstream artifact version. Legacy commands, JSON files and checkpoints remain unchanged.
+Run the five ZenML pipelines separately, passing exact upstream artifact versions: `collect_cases` → `find_targets` → `build_case_dataset` → `extract_features` → `prepare_training_data`. Domain logic and schemas stay in `saos_dataset`. Local and S3 runs use the same ZenML artifact materializers. Legacy commands, JSON files and checkpoints remain unchanged.
 
 - `collect_cases(start_date, end_date, phrases, selected_phrases=None, max_records=0, timeout=30.0, drop_rejected=False)` searches SAOS with one shared timed session, fetches unique full judgments up to a positive cap (0 means unlimited), joins court metadata and retains selected, filtered and rejected IDs by default. It does not run a model.
 - `find_targets(artifact_id, config_dir=None, max_rows=None, drop_rejected=False)` selects the exact collection artifact-version UUID and runs existing embedding-based amount logic on selected cases only. Unconfirmed amounts remain null. It does not load Basal.
-- `extract_features(artifact_id, config_dir=None, max_rows=None, drop_rejected=False)` selects the exact target artifact-version UUID, consumes its target context without rerunning matching and applies existing predictor/admission rules. Rejected/skipped rows remain present by default. Model/locality loading occurs only when needed.
+- `build_case_dataset(artifact_id)` links judgments, resolves the final award, then keeps only cases with a confirmed positive amount. It requires a target artifact made without a row limit or rejection filtering. Separate lawsuits with the same explicit incident date and strongly overlapping factual text get the same `group_id`. This heuristic can miss related cases and needs sampled review before training.
+- `extract_features(artifact_id, config_dir=None, review_model=None)` now accepts a **case artifact**, not a target artifact. It reads award metadata from the award judgment and uses first-instance descriptions where possible, falling back to the appeal for missing fields. With an explicit Claude model ID, the stage sends candidate descriptions and their evidence—not awards or whole judgments—to Anthropic. This requires `ANTHROPIC_API_KEY`. Without a model ID it prepares tabular data only. It retains cases without usable text.
+- `prepare_training_data(artifact_id, ...)` computes 2025 PLN and `log1p` targets, then saves a grouped test holdout and five CV folds. Text runs reuse the manifest from the tabular run; they also publish raw embeddings and omit cases without reviewed damage descriptions from model inputs without reassigning them. Each fold fits its own categorical encoding and optional PCA on training rows only. Random Forest fitting and evaluation are separate work.
 
 Collection accepts a valid detail envelope whose `textContent` is an empty or whitespace-only string, preserving it as a rejected row with reason `Missing judgment text`. It continues with later judgments and counts the rejected row toward `max_records`; `drop_rejected=True` omits it after collection. Malformed envelopes, mismatched IDs, non-string text and HTTP failures still fail the run. The legacy downloader retains its strict nonempty-text requirement.
 
-`max_rows` is a positive integer or `None` (all rows). Target/features first take the first N input rows in stored file order, then process them, then optionally drop unsuccessful rows. Rows beyond that prefix are not included in the output. This limits extraction work, not input-file loading: the current reader still loads and validates the complete Parquet table. A limit larger than the dataset processes all its rows; an empty input or fully dropped prefix produces an empty table with the same schema.
+In `find_targets`, `max_rows` is a positive integer or `None` (all rows). The stage processes the first N rows in stored order before optional output filtering. Such bounded outputs are useful for inspecting target extraction but are not accepted by `build_case_dataset`.
 
-With `drop_rejected=True`, collection keeps only `selection_status="selected"`; targets keep selected rows with a confirmed amount (including zero); features keep only `eligible=true`, even under debug. Collection's `max_records` still counts unique fetched details before dropping; no stage fetches or processes replacements to reach N successful rows. Both options are saved in footer provenance where applicable. Defaults preserve all rows, and every run publishes a new artifact without changing its input.
+With `drop_rejected=True`, collection keeps only `selection_status="selected"`, and `find_targets` keeps selected rows with a confirmed amount (including zero). Collection's `max_records` counts unique fetched details before dropping. Every run publishes a new artifact without changing its input.
 
 Each step stages validated Parquet temporarily, then its `ParquetMaterializer` publishes it with a name such as `2026-11-29_12-34-56Z_local_collect_cases_2020-01-02_to_2020-12-30.parquet` using ZenML's `fileio.copy` with overwrite disabled. Names contain creation time in UTC (`Z`), storage type, stage and actual judgment-date bounds of the output rows. Footer provenance records `created_at`, `storage_type` and `judgment_date_range` with `start_date`/`end_date`; these bounds can narrow after row limits or filtering and differ from collection query dates. Undated or empty outputs use `dates_unknown` and null bounds. ZenML cleans staging files after step execution. Loading resolves the single named Parquet object without reading its table; legacy `data.parquet` artifacts remain supported at their existing paths. Stage execution reads the chosen input directly through an artifact-store stream; it currently processes rows in memory. PyArrow handles serialization in the core storage module. The same ZenML transport supports local and S3 storage, selected by stack configuration. S3 requires ZenML's optional S3 integration and credentials; no bucket is provisioned by pipeline code. Direct Polars S3 scans need their own runtime authentication.
 
@@ -40,19 +42,30 @@ reference = version.load()  # URI only; suitable for a later lazy scan
 target_run = find_targets(artifact_id=str(version.id))
 ```
 
-For a bounded extraction experiment:
+### Prepare tabular data, then add reviewed text
 
 ```python
-target_run = find_targets(artifact_id=str(version.id), max_rows=10, drop_rejected=True)
+target_run = find_targets(artifact_id=str(version.id))
 targets = target_run.steps["find_targets_step"].outputs["output"][0]
-feature_run = extract_features(artifact_id=str(targets.id), max_rows=10, drop_rejected=True)
+case_run = build_case_dataset(artifact_id=str(targets.id))
+cases = case_run.steps["build_case_dataset_step"].outputs["output"][0]
+feature_run = extract_features(artifact_id=str(cases.id))
+features = feature_run.steps["extract_features_step"].outputs["output"][0]
+prepared = prepare_training_data(artifact_id=str(features.id))
+split = prepared.steps["create_splits_step"].outputs["output"][0]
 ```
+
+Use a sufficiently large collection: splitting needs at least seven independent incident groups. The default CPI CSV covers 1999–2025. Where actual GUS rates are unavailable, supply `forecast_path` with `year,cpi_previous_year_100` columns. Actual rates take precedence; both rate tables are recorded in the target artifact. The pipeline does not fetch CPI live.
+
+To add text, run `extract_features` again on the **same case artifact** with `review_model` set to the selected Claude model ID. Run `prepare_training_data` on the new feature artifact with `include_text=True` and `split_artifact_id=str(split.id)`. For a fair tabular comparison, prepare the same reviewed artifact with `same_text_subset=True` and no embeddings.
+
+`embed_descriptions_step` publishes Zstandard-compressed Parquet with one row per case and three fixed-size 384-element `float32` vectors. Each field has a missing flag; absent texts use zero vectors. The footer records encoder settings and the source artifact version. Pass `embeddings_artifact_id` to reuse vectors from that exact feature artifact in subsequent text experiments. `prepare_training_data_step` publishes `case_id`, `fold`, `partition`, `x` and `y`, plus a separate fitted-state artifact. Fold `-1` denotes the final training/test partition; CV folds are `0`–`4`. Load fitted state only from trusted runs.
 
 Relative `config_dir`, cache paths and `.env` use the process working directory; managed output locations come from ZenML. No pipeline discovers a repository root from source. Processing `config["paths"]` supplies `MODEL_CACHE_PATH`, `ENCODER_CACHE_PATH` and `LOCALITIES_PATH` (defaults: `basal_weights`, `embedding_weights`, `tmp/gugik`).
 
-Both workflows use `saos_dataset` for query construction (`acquisition.settings.search_query`), pagination continuation (`clients.api.has_next_page`), admission/reason composition (`extraction.quality.admission_decision`), locality initialization (`processing.localities.load_locality_context`) and model/worker lifetime (`clients.basal.open_server`). Admission distinguishes retention from validity: debug attempts can receive metadata while remaining ineligible, and missing damage still prevents legacy retention. Combined rejection reasons use the legacy “text feature extraction skipped” wording when predictors were not evaluated. Existing source, target, predictor, metadata and device checks remain shared. Legacy processing keeps page/output durability, pending state, checkpoints and locality-hash verification; the individual pipeline modules keep phrase union, record caps, stage skipping and Parquet mapping. The target-only stage continues to call the existing amount extractor, and the feature stage calls only the target-prepared predictor helper.
+Legacy processing retains its existing page/output durability, checkpoints and feature admission rules. The case workflow keeps the original nominal award and stores reviewed evidence separately from model inputs.
 
-The local store and all three decorated pipelines were also verified with an S3 emulator, including exact-version handoffs across stores. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live AWS S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
+The case workflow is tested locally using the decorated pipelines, exact artifact versions and controlled extraction, review and encoder outputs. Live S3 publication and real model inference are unverified for the new stages. The judgment stages were previously checked with an S3 emulator. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
 
 ## Use an existing S3 bucket
 
@@ -87,7 +100,7 @@ Both notebooks default to Marimo's built-in dark theme through `[tool.marimo.dis
 
 Live progress is printed and flushed to the terminal where marimo was launched: stage starts, court/search pages, judgment IDs and counters, selection/extraction outcomes, worker startup, publication counts, completed artifact paths and failures. Workflow progress writes to the original process error stream so notebook output capture does not hide it. It requires no debug flag and creates no separate log file.
 
-`notebooks/run_pipeline.py` launches the existing pipelines through three separate submitted forms. From the project root on macOS:
+`notebooks/run_pipeline.py` launches each pipeline through a separate submitted form. From the project root on macOS:
 
 ```bash
 uv sync --locked --group exploration --extra pytorch-macos
@@ -98,13 +111,17 @@ ZenML uses its default user configuration location; no environment file or proje
 
 1. Set collection dates, search phrases (one per line), fetched-record cap, timeout and rejection filtering; click **Collect cases**.
 2. Select a saved collection dataset in the target form, or use the automatically selected newly completed collection. Choose a processing configuration directory and row controls, then click **Find targets**.
-3. Select a saved target-extraction dataset in the feature form, or use the automatically selected newly completed target output. Adjust its settings if needed and click **Extract features**.
+3. Select a complete target artifact and click **Build case dataset**.
+4. Select the case artifact and click **Extract features**. Leave the review model blank for tabular data, or name the Claude model for reviewed text.
+5. Select the feature artifact and click **Prepare training data**. The tabular run displays the split artifact UUID to reuse on a reviewed run.
 
-Input dropdowns list registered datasets from the current ZenML project, newest first, with date/time, storage type, producing stage, row count and available judgment date bounds. Targets list only collection outputs; features list only target outputs. Exact artifact-version UUIDs remain internal. **Refresh saved datasets** reloads both lists and resets their submissions without starting work. Discovery reads footers only and reports unavailable artifacts explicitly. Saved inputs can be used without running earlier stages, including inputs outside the newly selected output root. Configuration directories must contain `process.yaml`, `basal.yaml`, `features.yaml` and `targets.yaml`; YAML values and runtime overrides are resolved by the existing loaders. Extraction forms initially limit work to ten rows; clear the limit to process all input rows. Collection initially caps fetched records at four. Failed submissions display the error and do not offer a successful output handoff.
+Input dropdowns list eligible registered datasets from the upstream stage by date/time, storage type, stage, row count and available date bounds. **Refresh saved datasets** reloads them without starting work. Discovery reads footers only. Saved inputs can be used without rerunning earlier stages, including inputs outside the selected output root. The collection form's initial four-record cap is for inspecting judgments; increase it for training preparation. Failed submissions do not offer a successful output handoff.
 
 Each completed stage displays its run name/ID, artifact-version UUID, output directory, dated filename and complete Parquet path. Browse the selected output root in the exploration notebook to choose a dataset by its readable label. ZenML creates unique stage/run subdirectories below the chosen root; existing outputs stay at their original locations and remain addressable by artifact UUID.
 
-Opening the app and editing controls do not run a pipeline. Changing the output destination rebuilds all three forms with no pending submission. Each stage requires its own submission; successful upstream runs rebuild downstream forms with fresh input IDs, so review and submit them again. A resubmission explicitly starts another run. Prefer `marimo run` for execution; `marimo edit` permits changing code, and manually rerunning a submitted execution cell can repeat work. Stage execution uses a worker thread so the existing synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop. Runs are synchronous from the UI's perspective; keep the notebook process running until completion.
+Use **Run all pipelines** to submit the full sequence with one form. It passes exact outputs between stages and stops on failure, leaving previous artifacts available. If you enter a review model, it prepares the tabular split first and reuses it for the reviewed text pass.
+
+Opening the app and editing controls do not run a pipeline. Changing the output destination rebuilds the forms with no pending submission. In individual mode, a successful upstream run preselects its result in the next form but does not run it. Stage execution uses a worker thread so synchronous ZenML steps can use `asyncio.run` independently of marimo's event loop.
 
 ## Explore local or S3 Parquet in the browser
 
