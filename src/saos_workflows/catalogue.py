@@ -6,6 +6,7 @@ import json
 import pyarrow.parquet as pq
 from zenml.client import Client
 
+from saos_dataset.storage.cases import CASE_FEATURE_SCHEMA, CASE_SCHEMA
 from saos_dataset.storage.parquet import HISTORICAL_SCHEMAS, SCHEMA
 from saos_workflows.artifacts import open_artifact_file
 
@@ -18,7 +19,9 @@ def list_stage_datasets(stage):
     returns:
         Readable-label-to-UUID mapping and explicit unavailable-artifact messages.
     """
-    if stage not in {"collect_cases", "find_targets"}:
+    layouts = {"collect_cases": (SCHEMA, *HISTORICAL_SCHEMAS), "find_targets": (SCHEMA, *HISTORICAL_SCHEMAS),
+               "build_case_dataset": (CASE_SCHEMA,), "extract_features": (CASE_FEATURE_SCHEMA,)}
+    if stage not in layouts:
         raise ValueError(f"Unsupported input stage: {stage}")
     client = Client()
     choices = {}
@@ -35,8 +38,8 @@ def list_stage_datasets(stage):
                 with open_artifact_file(version, reference) as source:
                     footer = pq.read_metadata(source)
                 if not any(footer.schema.to_arrow_schema().equals(schema, check_metadata=False)
-                           for schema in (SCHEMA, *HISTORICAL_SCHEMAS)):
-                    raise ValueError("Incompatible judgment schema")
+                            for schema in layouts[stage]):
+                    raise ValueError("Incompatible stage schema")
                 provenance = json.loads((footer.metadata or {}).get(b"saos.provenance", b"{}"))
                 if provenance.get("stage", stage) != stage:
                     raise ValueError("Stored provenance does not match the producing stage")

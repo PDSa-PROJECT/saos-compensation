@@ -23,7 +23,7 @@ def runner(monkeypatch):
     returns:
         Notebook app, recorded calls and stage output UUIDs.
     """
-    stages = ("collect_cases", "find_targets", "extract_features")
+    stages = ("collect_cases", "find_targets", "build_case_dataset", "extract_features", "prepare_training_data")
     identifiers = {stage: str(uuid4()) for stage in stages}
     calls = []
 
@@ -51,10 +51,10 @@ def runner(monkeypatch):
         version = SimpleNamespace(
             id=identifiers[stage], load=lambda: SimpleNamespace(uri=f"/artifacts/{stage}/data.parquet"),
         )
-        return SimpleNamespace(
-            id=str(uuid4()), name=stage,
-            steps={f"{stage}_step": SimpleNamespace(outputs={"output": [version]})},
-        )
+        steps = {f"{stage}_step": SimpleNamespace(outputs={"output": [version]})}
+        if stage == "prepare_training_data":
+            steps["create_splits_step"] = SimpleNamespace(outputs={"output": [SimpleNamespace(id=uuid4())]})
+        return SimpleNamespace(id=str(uuid4()), name=stage, steps=steps)
 
     for stage in stages:
         module = import_module(f"saos_workflows.pipelines.{stage}")
@@ -89,9 +89,68 @@ def test_opening_notebook_does_not_run_pipelines(runner):
     app, calls, _ = runner
     _, definitions = app.run()
     assert calls == []
-    assert all(definitions[name] is None for name in ("collection_result", "target_result", "feature_result"))
+    assert all(definitions[f"{stage}_result"] is None for stage in ("collection", "target", "case", "feature", "training"))
     assert definitions["target_form"].value is None
     assert definitions["feature_form"].value is None
+    assert definitions["workflow_form"].value is None
+
+
+@pytest.mark.parametrize("review_model", ["", "controlled-review"])
+def test_run_all_passes_exact_artifacts_in_order(runner, review_model):
+    """Run each stage once in order and reuse the split for the optional text pass.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        review_model: Optional model ID selected by the user.
+    returns:
+        None.
+    """
+    app, calls, identifiers = runner
+    values = {"start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+              "max_records": 200, "timeout": 30.0, "drop_rejected": False, "config_dir": "configs/dataset/processing",
+              "forecast_path": "", "review_model": review_model}
+    _, definitions = app.run(defs={"workflow_form": SimpleNamespace(value=values),
+                                  "workflow_directory": ("Local", "saos_datasets")})
+    stages = ["collect_cases", "find_targets", "build_case_dataset", "extract_features", "prepare_training_data"]
+    assert [stage for stage, _ in calls] == stages + (stages[-2:] if review_model else [])
+    assert [parameters["artifact_id"] for _, parameters in calls[1:5]] == [identifiers[name] for name in stages[:-1]]
+    assert calls[1][1].get("max_rows") is None and not calls[1][1].get("drop_rejected")
+    if review_model:
+        assert calls[-2][1]["artifact_id"] == identifiers["build_case_dataset"]
+        assert calls[-1][1]["include_text"] is True
+        assert calls[-1][1]["split_artifact_id"] == definitions["workflow_results"][4]["split_artifact_id"]
+
+
+def test_run_all_stops_at_failed_stage(runner, monkeypatch):
+    """A failure must not trigger downstream work or hide earlier artifacts.
+
+    args:
+        runner: Notebook and controlled pipeline calls.
+        monkeypatch: Controlled stage failure.
+    returns:
+        None.
+    """
+    app, calls, _ = runner
+
+    def fail(**parameters):
+        """Simulate a target-stage failure after collection.
+
+        args:
+            parameters: Unused target inputs.
+        returns:
+            None; raises RuntimeError.
+        """
+        raise RuntimeError("controlled target failure")
+
+    monkeypatch.setattr("saos_workflows.pipelines.find_targets.find_targets", fail)
+    values = {"start_date": date(2020, 1, 1), "end_date": date(2020, 12, 31), "phrases": "zadośćuczynienie",
+              "max_records": 200, "timeout": 30.0, "drop_rejected": False, "config_dir": "configs/dataset/processing",
+              "forecast_path": "", "review_model": ""}
+    outputs, definitions = app.run(defs={"workflow_form": SimpleNamespace(value=values),
+                                        "workflow_directory": ("Local", "saos_datasets")})
+    assert [stage for stage, _ in calls] == ["collect_cases"]
+    assert [result["stage"] for result in definitions["workflow_results"]] == ["collect_cases"]
+    assert "controlled target failure" in "".join(getattr(output, "text", "") for output in outputs)
 
 
 def test_saved_dataset_dropdowns_keep_exact_ids_without_running(runner, monkeypatch):
@@ -131,7 +190,7 @@ def test_shared_output_selection_prepares_all_stages_without_running(runner, tmp
         "s3_stack": SimpleNamespace(value=""),
     })
     assert calls == []
-    for stage in ("collection", "target", "feature"):
+    for stage in ("collection", "target", "case", "feature", "training"):
         assert definitions[f"{stage}_directory"] == ("Local", directory)
         assert definitions[f"{stage}_form"].value is None
 
@@ -165,37 +224,38 @@ def test_collection_submission_prefills_but_does_not_run_targets(runner):
     assert definitions["target_result"] is None
 
 
-@pytest.mark.parametrize("stage, form_name, result_name", [
-    ("find_targets", "target_form", "target_result"),
-    ("extract_features", "feature_form", "feature_result"),
+@pytest.mark.parametrize("stage, form, next_form, parameters", [
+    ("find_targets", "target", "case", {"max_rows": "", "drop_rejected": False}),
+    ("build_case_dataset", "case", "feature", {}),
+    ("extract_features", "feature", "training", {"review_model": ""}),
+    ("prepare_training_data", "training", None, {"forecast_path": "", "split_artifact_id": "", "include_text": False, "same_text_subset": False}),
 ])
-def test_existing_artifact_can_start_an_independent_stage(runner, stage, form_name, result_name):
+def test_existing_artifact_can_start_an_independent_stage(runner, stage, form, next_form, parameters):
     """Submit an existing input ID without rerunning its preceding stage.
 
     args:
         runner: Notebook and controlled pipeline calls.
         stage: Explicitly submitted pipeline.
-        form_name: Notebook form to submit.
-        result_name: Notebook output to inspect.
+        form: Notebook form to submit.
+        next_form: Following form to prefill without running.
+        parameters: Remaining submitted values.
     returns:
         None.
     """
     app, calls, identifiers = runner
     input_id = str(uuid4())
     config_dir = Path("configs/dataset/processing").resolve()
-    form = SimpleNamespace(value={
-        "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": "10", "drop_rejected": True,
-    })
-    _, definitions = app.run(defs={form_name: form, form_name.replace("_form", "_directory"): ("Local", "saos_datasets")})
-    assert calls == [(stage, {
-        "artifact_id": input_id, "config_dir": str(config_dir), "max_rows": 10, "drop_rejected": True,
-    })]
-    assert definitions[result_name]["artifact_id"] == identifiers[stage]
-    if stage == "find_targets":
-        values = definitions["feature_form"].element.value
-        assert values["artifact_id"] == identifiers[stage]
-        assert values["config_dir"] == str(config_dir)
-        assert definitions["feature_form"].value is None
+    values = {"artifact_id": input_id, **parameters}
+    if form in {"target", "feature"}:
+        values["config_dir"] = str(config_dir)
+    _, definitions = app.run(defs={f"{form}_form": SimpleNamespace(value=values),
+                                  f"{form}_directory": ("Local", "saos_datasets")})
+    assert calls == [(stage, {key: value if value != "" else None for key, value in values.items()})]
+    assert definitions[f"{form}_result"]["artifact_id"] == identifiers[stage]
+    if next_form:
+        downstream = definitions[f"{next_form}_form"]
+        assert downstream.element.value["artifact_id"] == identifiers[stage]
+        assert downstream.value is None
 
 
 @pytest.mark.parametrize("changes", [

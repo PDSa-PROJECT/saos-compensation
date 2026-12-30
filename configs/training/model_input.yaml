@@ -1,11 +1,11 @@
 feature_fields:
-- cause
-- damage
-- limitations
-- judgment_year
-- injured_party_count
-- prior_payment
-- court_type
-- instance
-- court_locality_size
-pca_components: 32 # Columns kept per text field, fitted on training data; 0 keeps the full vectors.
+  - cause
+  - damage
+  - limitations
+  - injured_party_count
+  - injured_party_count_missing
+  - court_type
+  - instance
+  - court_locality_size
+  - proceeding
+pca_components: 0 # Set a positive count to fit PCA separately per training fold.

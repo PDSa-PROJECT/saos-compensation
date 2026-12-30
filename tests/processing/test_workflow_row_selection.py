@@ -10,21 +10,19 @@ from pydantic import ValidationError
 from saos_workflows.artifacts import ParquetArtifact
 
 
-@pytest.mark.parametrize("stage", ["find_targets", "extract_features"])
 @pytest.mark.parametrize("max_rows", [None, 1, 4, 20])
 @pytest.mark.parametrize("drop_rejected", [False, True])
-def test_extraction_limits_before_work_and_filters_afterward(monkeypatch, stage, max_rows, drop_rejected):
+def test_extraction_limits_before_work_and_filters_afterward(monkeypatch, max_rows, drop_rejected):
     """Bound worker input and preserve zeros, order, source rows and empty output.
 
     args:
         monkeypatch: Controlled artifact IO and extraction worker.
-        stage: Target or feature stage under test.
         max_rows: Input prefix length, including an oversized limit.
         drop_rejected: Whether to omit unsuccessful rows from the completed prefix.
     returns:
         None.
     """
-    module = import_module(f"saos_workflows.pipelines.{stage}")
+    module = import_module("saos_workflows.pipelines.find_targets")
     source = [{"saos_id": identifier} for identifier in range(1, 7)]
     original = deepcopy(source)
     processed = []
@@ -71,14 +69,13 @@ def test_extraction_limits_before_work_and_filters_afterward(monkeypatch, stage,
     monkeypatch.setattr(module, "load_config", lambda directory: {"processing": {"debug": True}})
     monkeypatch.setattr(module, "read_artifact", lambda artifact: source)
     monkeypatch.setattr(module, "write_artifact", publish)
-    helper = "find_target_rows" if stage == "find_targets" else "extract_with_worker"
-    monkeypatch.setattr(module, helper, extract)
-    result = getattr(module, f"{stage}_step").entrypoint(
+    monkeypatch.setattr(module, "find_target_rows", extract)
+    result = module.find_targets_step.entrypoint(
         ParquetArtifact("input"), max_rows=max_rows, drop_rejected=drop_rejected,
     )
 
     prefix = list(range(1, 7))[:max_rows]
-    successes = {2, 4, 5} if stage == "find_targets" else {2, 5}
+    successes = {2, 4, 5}
     expected = [identifier for identifier in prefix if not drop_rejected or identifier in successes]
     assert processed == prefix
     assert [row["saos_id"] for row in published["rows"]] == expected
@@ -139,25 +136,23 @@ def test_collection_drops_after_the_acquisition_cap(monkeypatch, drop_rejected):
     assert len(rows) == 3
 
 
-@pytest.mark.parametrize("stage", ["find_targets", "extract_features"])
 @pytest.mark.parametrize("max_rows", [0, -1, True, 1.5, "10"])
-def test_invalid_limit_fails_before_loading_data(stage, max_rows):
+def test_invalid_limit_fails_before_loading_data(max_rows):
     """Reject invalid limits before configuration, artifact IO or worker startup.
 
     args:
-        stage: Extraction stage under test.
         max_rows: Invalid or coercible non-integer input.
     returns:
         None.
     """
-    module = import_module(f"saos_workflows.pipelines.{stage}")
+    module = import_module("saos_workflows.pipelines.find_targets")
     with pytest.raises(ValidationError):
-        getattr(module, f"{stage}_step").entrypoint(
+        module.find_targets_step.entrypoint(
             ParquetArtifact("missing"), config_dir="missing", max_rows=max_rows,
         )
 
 
-@pytest.mark.parametrize("stage", ["collect_cases", "find_targets", "extract_features"])
+@pytest.mark.parametrize("stage", ["collect_cases", "find_targets"])
 def test_drop_flag_requires_a_boolean(stage):
     """Reject string flags before running collection or extraction.
 

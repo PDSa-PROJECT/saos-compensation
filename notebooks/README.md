@@ -14,7 +14,7 @@ To run **Extract features**, add `--extra pytorch-macos` on macOS, or use the [s
 uv run --no-sync marimo run notebooks/run_pipeline.py
 ```
 
-Click **Collect cases**, then **Find targets**, then **Extract features**. Start with the default limits. Each stage saves a Parquet file under `saos_datasets/` by default. If you already have a saved input for a stage, select it and skip the earlier stages.
+Click **Run all pipelines** to run **Collect cases → Find targets → Build case dataset → Extract features → Prepare training data**. Leave the review model blank for tabular data, or name the model to add a reviewed text pass using the same split. You can also submit any stage separately and select an existing input. Outputs go to `saos_datasets/` by default. Training preparation needs at least seven independent incident groups.
 
 ## Explore a dataset
 

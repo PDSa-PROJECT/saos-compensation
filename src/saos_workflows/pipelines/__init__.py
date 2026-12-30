@@ -1,1 +1,1 @@
-"""Independent local collection, target and feature pipelines."""
+"""Independent ZenML judgment, case and training-preparation pipelines."""

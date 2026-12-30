@@ -8,6 +8,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 The explorer and data report select local Parquet files only. A separate S3 download form saves one exact object locally without affecting ZenML artifact storage.
 
+The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The notebook runs the stages individually or in order from one submission. Local tests use controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
+
 The marimo data report has two dataset selections: the chapter 4 selection (target review of the raw/target dataset) and a separate processed-dataset dropdown before chapter 5, defaulting to the reviewed 100-judgment extract_features dataset of 2026-12-18; chapters 5–8 will read from that selection.
 
 Added data_report/data_report_nb.py, the interactive marimo data report: the theory from data_report.ipynb (sections 1–3 with both diagrams), then dataset selection from a copy of notebooks/explore_dataset.py, and the outline of analysis sections 4–8 at the end. Relative dataset directories, including the default saos_datasets, resolve against the repository root, so it runs from data_report/ or the root. The original explorer and its tests are unchanged.
@@ -101,12 +103,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 
 ## Log
 
-- 2026-12-15: Revised the data report prose without changing data, assets, charts or code (verified by AST comparison and the review CSV checksum). Removed obvious statements, added legal context and analytic interpretation of the chart tendencies and the target-quality review, then ran two sentence-level reviewer/writer rounds focused on AI-sounding phrasing, redundancy and factual consistency with the frozen figures. Placeholder sections 4–8 remain empty; download date and script name are still missing from section 3.
-
-- 2026-12-18: Added a separate processed-dataset dropdown before chapter 5 of data_report_nb.py, listing the same discovered Parquet files and defaulting to 2026-12-18_15-23-08Z_local_extract_features_reviewed_2012-10-25_to_2025-07-01.parquet; a footer-only check confirms schema, stage and row count and exposes processed_path for chapters 5–8. Chapter 4 keeps its own selection. Verified marimo check --strict and in the browser against the S3 prefix (default preselected, 100 rows, extract_features). Chapters 5–8 do not yet use the selection.
-
-- 2026-12-18: Restricted chapter 4 of data_report_nb.py (court-level, year and city charts, target coverage, target-quality review and their descriptions) to the 2026-12-12 find_targets dataset (2026-12-12_17-36-44Z_s3_find_targets_1999-04-08_to_2026-11-19.parquet). Applying any other dataset hides that content and shows a note naming the required file; the metadata panel and judgment explorer still work for any dataset. Verified marimo check --strict and in the browser on S3 with the Basal-only extract_features dataset (chapter 4 hidden) and the find_targets dataset (charts and texts shown).
-
 - 2026-12-18: Added docs/data-report.md with the S3 launch command and a table of which dataset each report part uses (chapter 4: 2026-12-12 find_targets and the target review CSV; chapters 5–8: reviewed 100-judgment extract_features by default; Basal-only dataset not analyzed yet). The root README now only links this note instead of describing the report.
 
 - 2026-12-18: Replaced the first data_report_nb.py form (dataset plus selection, eligibility, amount, fragment, reason and paging filters with Apply) by a plain dataset dropdown, like the chapter 5 selector, preselecting the 2026-12-12 find_targets dataset; chapter 4 now renders without Apply. The judgment explorer at the end has no filters: it previews the first 50 rows, while previous/next navigation and ID lookup cover all rows. Verified marimo check --strict and in the browser on S3 (find_targets preselected, chapter 4 charts, explorer 1 of 42 816).
@@ -199,4 +195,10 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 
 - 2026-12-20: Removed report section 7.3 (quote and section checks): its table, the quote-check fields of the feature loader and 7_quote_checks.md. The quote-check result (all 67/239 quotes verbatim, none with amounts) and the unverified indirect-disclosure caveat moved into 7_intro.md; 6.3 and 7 intro references to 7.3 dropped.
 
-- 2026-12-29: Replaced remote Parquet browsing and scans in the explorer and report with explicit S3-to-local downloads. Verified download handling and local selection with controlled S3 responses; live AWS access was not tested.
+- 2026-12-29: Added and tested case-award resolution for dismissed appeals, amendments, claim dismissals and vacated rulings. Ruling classification and ZenML integration remain pending.
+
+- 2026-12-29: Replaced remote Parquet browsing and scans in the explorer and report with explicit S3-to-local downloads. Verified download handling and local selection with controlled S3 responses; live AWS access was not tested. The download PR is stacked on the workflow PR.
+
+- 2026-12-30: Added case assembly, case-based feature extraction and training preparation. An isolated local ZenML smoke test verified artifact handoffs, split reuse and embedding reuse with controlled external boundaries. Live review and S3 verification, manual incident review and model fitting remain pending.
+
+- 2026-12-30: Added one-click notebook execution of the five ZenML pipelines. Verified exact artifact handoffs, optional split reuse and stopping at the first failure with mocked stages.
