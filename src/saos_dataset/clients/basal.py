@@ -12,11 +12,15 @@ def load_model(model, cache):
 
     args:
         model: Effective model settings with a pinned revision.
-        cache: Basal weight cache outside size-limited dataset output.
+        cache: Basal weight cache, or the pre-staged snapshot directory for GGUF.
 
     returns:
         Local model snapshot path.
     """
+    if model["mode"] == "gguf":
+        from saos_dataset.extraction.model.gguf import verify_snapshot
+
+        return str(verify_snapshot(cache))
     from huggingface_hub import snapshot_download
 
     return snapshot_download(
@@ -40,6 +44,10 @@ def create_server(model, model_path):
     """
     from basal.server import Server, parser
 
+    if model["mode"] == "gguf":
+        from saos_dataset.extraction.model.gguf import create_gguf_server
+
+        return create_gguf_server(model, model_path, Server, parser)
     args = parser().parse_args(
         [
             "--model",

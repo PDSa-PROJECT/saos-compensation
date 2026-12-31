@@ -52,7 +52,7 @@ def load_config(directory=None, overrides=None):
     targets = TargetSettings.from_mapping(targets)
     processing.update(overrides)
     validate_processing_settings(processing)
-    basal = BasalSettings.from_mapping(basal)
+    basal = BasalSettings.from_mapping({"gguf_path": None, **basal})
     config = {
         **copy.deepcopy(DEFAULTS),
         "processing": processing,
@@ -70,6 +70,11 @@ def load_config(directory=None, overrides=None):
     )
     config["system_one"]["mode"] = "mps" if basal.device == "mps" else "eager"
     config["system_one"]["device"] = basal.device
+    if basal.mode == "gguf":
+        from .gguf import MODEL_IDENTITY
+
+        config["system_one"].update(mode="gguf", gguf=copy.deepcopy(MODEL_IDENTITY))
+        config["paths"]["model_cache_path"] = basal.gguf_path
     config["system_one"].update(
         {
             key: value

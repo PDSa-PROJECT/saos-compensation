@@ -54,6 +54,33 @@ Both workflows use `saos_dataset` for query construction (`acquisition.settings.
 
 The local store and all three decorated pipelines were also verified with an S3 emulator, including exact-version handoffs across stores. A live 20-record SAOS collection for 2020 completed with 17 selected, two filtered and one empty-text rejected judgment, preserving ID 403892 and continuing to later cases. Live AWS S3 authentication/publication and real model inference remain unverified. Successful-output caching, automatic per-ID recovery and remote inference remain unimplemented. Failed publication must not be treated as a completed artifact; no custom S3 atomic-rename guarantee is introduced. Local tracking setup is documented [here](../infrastructure/zenml/local/README.md); shared hosting remains [deferred](../infrastructure/zenml/shared/README.md).
 
+## Extract features on Rysy
+
+Use a checkout on Rysy and copy over a **Find Targets** Parquet (or a shard of it), not a file that already has features. With your SSH alias for Rysy:
+
+```bash
+scp targets.parquet rysy:~/saos-compensation/
+ssh rysy
+```
+
+From the checkout on Rysy, prepare the shared cache once, then submit the GPU job:
+
+```bash
+cd ~/saos-compensation
+sbatch --wait hpc/prepare-rysy.sl
+sbatch hpc/rysy.sl targets.parquet
+```
+
+The CPU job needs network access to stage the CUDA 12.1 Apptainer image, locked Python environment, pinned Basal 2.0 4.5B Q8_0 model and, if selected, GUGiK locality data. Rerun preparation after updating the checkout. The GPU job uses the cache offline on one 32 GiB V100 and fails if fewer than 61/61 model layers are offloaded. Start with a small shard; increase the Slurm time or memory only if needed.
+
+Both scripts accept a processing config directory relative to the checkout as the final argument. To run without GUGiK, use a copy of the processing config and omit `court_locality_size` from its `features.yaml`; the defaults are unchanged. The job runs the existing ZenML stage locally and keeps all rows, including rejected or skipped judgments and zero targets.
+
+After the GPU job succeeds, use its job ID (`JOB_ID` below) to copy back the output from your machine:
+
+```bash
+scp rysy:~/saos-compensation/run-JOB_ID/features.parquet .
+```
+
 ## Use an existing S3 bucket
 
 S3 is optional; orchestration and inference still run locally. Sync the `s3` group separately, using the same environment that runs ZenML and marimo. Supply the bucket's region and credentials via the AWS SDK credential chain (for example, `AWS_PROFILE` for an existing profile). Do not put access keys in notebook fields or stack commands.

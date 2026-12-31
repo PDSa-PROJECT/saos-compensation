@@ -100,7 +100,8 @@ async def process(config, *, extractor=None, record_source=None):
                 f"{cache.name} must be outside output_path when max_gib is enabled"
             )
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    check_device(config["system_one"]["device"])
+    if config["system_one"]["mode"] != "gguf":
+        check_device(config["system_one"]["device"])
     check_device(config["embedding"]["device"])
     save_checkpoint(directory, checkpoint)
     localities = load_locality_context(

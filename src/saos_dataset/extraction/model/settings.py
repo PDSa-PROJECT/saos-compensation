@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
 from saos_dataset.settings import Device, NonblankString, Probability, Settings
 from .prompts import METADATA_FIELDS
@@ -22,6 +22,24 @@ class BasalSettings(Settings):
     minimum_probability: Probability
     maximum_leak_probability: Probability
     amount_minimum_probability: Probability
+    mode: Literal["pytorch", "gguf"]
+    gguf_path: NonblankString | None
+
+    @model_validator(mode="after")
+    def supported_backend(self):
+        """Require the pinned full GGUF model and explicit CUDA execution.
+
+        args:
+            self: Validated model settings.
+        returns:
+            Settings with a supported backend combination.
+        """
+        if self.mode == "gguf":
+            if self.model != "Remek/basal-2.0-4.5B" or self.device != "cuda" or self.gguf_path is None:
+                raise ValueError("GGUF requires Basal 2.0 4.5B, device cuda and gguf_path")
+        elif self.gguf_path is not None:
+            raise ValueError("gguf_path requires mode gguf")
+        return self
 
 
 class FeatureSettings(Settings):

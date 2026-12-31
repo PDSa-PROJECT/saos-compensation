@@ -90,7 +90,8 @@ async def extract_with_worker(rows, config):
     localities = load_locality_context(
         config["metadata_fields"], config["paths"]["localities_path"], config["processing"]["timeout"]
     )
-    check_device(config["system_one"]["device"])
+    if config["system_one"]["mode"] != "gguf":
+        check_device(config["system_one"]["device"])
     log_progress("extract_features", f"Starting Basal worker on {config['system_one']['device']}")
     async with open_server(config["system_one"], Path(config["paths"]["model_cache_path"])) as server:
         log_progress("extract_features", "Basal worker ready")
