@@ -89,14 +89,16 @@ See the [notebook quick start](notebooks/README.md) to create a dataset or explo
 
 ## Extract features on Rysy
 
-From your **local repo root**, put a Find Targets shard at `targets.parquet`. Replace `rysy` with your SSH alias if needed.
+From your **local repo root**, put a Find Targets shard at `targets.parquet`. Replace `YOUR_LOGIN` with your ICM username. The commands connect through the ICM gateway; no SSH alias is needed.
 
 **Copy the runtime files and input to Rysy:**
 
 ```bash
-ssh rysy 'mkdir -p ~/saos-rysy'
-scp -r hpc src configs/dataset/processing pyproject.toml uv.lock .python-version README.md LICENSE targets.parquet rysy:~/saos-rysy/
-ssh rysy
+ssh -J YOUR_LOGIN@hpc.icm.edu.pl YOUR_LOGIN@rysy 'mkdir -p ~/saos-rysy'
+scp -J YOUR_LOGIN@hpc.icm.edu.pl -r \
+  hpc src configs/dataset/processing pyproject.toml uv.lock .python-version README.md LICENSE targets.parquet \
+  YOUR_LOGIN@rysy:saos-rysy/
+ssh -J YOUR_LOGIN@hpc.icm.edu.pl YOUR_LOGIN@rysy
 ```
 
 **On Rysy**, prepare the Apptainer environment. Wait for this job to succeed before submitting extraction:
@@ -116,7 +118,7 @@ sacct -X -j JOB_ID -o JobID,State,ExitCode
 **Back on your computer**, download the Parquet after Slurm reports `COMPLETED` with exit code `0:0`. Replace `JOB_ID` with the job ID from `sbatch`:
 
 ```bash
-scp rysy:~/saos-rysy/run-JOB_ID/features.parquet .
+scp -J YOUR_LOGIN@hpc.icm.edu.pl YOUR_LOGIN@rysy:saos-rysy/run-JOB_ID/features.parquet .
 ```
 
 ## Download and process data
