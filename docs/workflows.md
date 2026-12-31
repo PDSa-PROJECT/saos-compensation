@@ -58,6 +58,8 @@ The local store and all three decorated pipelines were also verified with an S3 
 
 See the [README walkthrough](../README.md#extract-features-on-rysy) for staging the input, submitting the jobs, and retrieving the export. The GPU job runs the existing ZenML feature stage in an isolated local stack and requires full CUDA offload of the pinned Basal 2.0 4.5B Q8_0 model.
 
+Both Slurm scripts accept a processing config directory as their last argument. To omit the GUGiK locality download, remove `court_locality_size` from `features.yaml` in the copy of the config used for both jobs. The export keeps all input rows and saved targets, including zero awards. The GPU log is `slurm-JOB_ID.out`.
+
 ## Use an existing S3 bucket
 
 S3 is optional; orchestration and inference still run locally. Sync the `s3` group separately, using the same environment that runs ZenML and marimo. Supply the bucket's region and credentials via the AWS SDK credential chain (for example, `AWS_PROFILE` for an existing profile). Do not put access keys in notebook fields or stack commands.

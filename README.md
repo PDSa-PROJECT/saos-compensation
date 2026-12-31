@@ -89,40 +89,35 @@ See the [notebook quick start](notebooks/README.md) to create a dataset or explo
 
 ## Extract features on Rysy
 
-Start in the root of your **local** SAOS checkout with a small **Find Targets** Parquet file named `targets.parquet` that does not already have features. You need SSH access to Rysy and permission to submit Slurm jobs. Replace `rysy` with your SSH alias if it differs. No Makefile or local Python setup is needed.
+From your **local repo root**, put a Find Targets shard at `targets.parquet`. Replace `rysy` with your SSH alias if needed.
 
-1. **From the local repo**, copy the committed runtime files and the input to Rysy. Use an unused remote directory name if `~/saos-compensation` already exists, and use that same path throughout. This does not copy `.git`, `.env`, or local caches.
+**Copy the runtime files and input to Rysy:**
 
-   ```bash
-   revision=$(git rev-parse --verify HEAD)
-   git archive "$revision" -- hpc src configs .python-version pyproject.toml uv.lock README.md LICENSE |
-     ssh rysy "mkdir saos-compensation && tar -xf - -C saos-compensation && printf '%s\n' '$revision' > saos-compensation/.saos-revision"
-   scp targets.parquet rysy:~/saos-compensation/targets.parquet
-   ssh rysy
-   ```
+```bash
+ssh rysy 'mkdir -p ~/saos-rysy'
+scp -r hpc src configs/dataset/processing pyproject.toml uv.lock .python-version README.md LICENSE targets.parquet rysy:~/saos-rysy/
+ssh rysy
+```
 
-2. **On Rysy**, prepare the cache. This CPU job downloads the pinned Apptainer runtime, Basal model, and any configured locality data. Wait for it to succeed. Prepare again after updating the checkout.
+**On Rysy**, prepare the Apptainer environment. Wait for this job to succeed before submitting extraction:
 
-   ```bash
-   cd ~/saos-compensation
-   sbatch --wait hpc/prepare-rysy.sl
-   ```
+```bash
+cd ~/saos-rysy
+sbatch --wait hpc/prepare-rysy.sl processing
+```
 
-3. **On Rysy**, submit the extraction job and note the job ID printed by Slurm. The script runs the existing ZenML feature stage offline on one 32 GiB V100. Replace `JOB_ID` below with the number Slurm returned.
+Submit extraction and note the job ID:
 
-   ```bash
-   sbatch hpc/rysy.sl targets.parquet
-   squeue --me
-   sacct -X -j JOB_ID -o JobID,State,ExitCode
-   ```
+```bash
+sbatch hpc/rysy.sl targets.parquet processing
+sacct -X -j JOB_ID -o JobID,State,ExitCode
+```
 
-4. **Back on your computer**, download the result once the job shows `COMPLETED` with exit code `0:0`.
+**Back on your computer**, download the Parquet after Slurm reports `COMPLETED` with exit code `0:0`. Replace `JOB_ID` with the job ID from `sbatch`:
 
-   ```bash
-   scp rysy:~/saos-compensation/run-JOB_ID/features.parquet .
-   ```
-
-The export keeps all input rows and saved targets, including zero awards. The GPU job log is `slurm-JOB_ID.out` in the Rysy checkout. Both Slurm scripts accept a processing config directory relative to the checkout as their last argument. To run without downloading GUGiK locality data, use a copy of `configs/dataset/processing` with `court_locality_size` removed from its `features.yaml` and pass that directory to both scripts.
+```bash
+scp rysy:~/saos-rysy/run-JOB_ID/features.parquet .
+```
 
 ## Download and process data
 
