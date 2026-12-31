@@ -15,13 +15,21 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 input=$(realpath -- "$1")
 test -r "$input"
+if [[ -f .saos-revision ]]; then
+    read -r code_sha < .saos-revision
+else
+    code_sha=$(git rev-parse --verify HEAD)
+fi
+if [[ ! "$code_sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+    echo "Expected a Git commit ID in .saos-revision" >&2
+    exit 2
+fi
 cache="$HOME/.cache/rysy-saos-runtime"
 image="$cache/cuda12.1-83124799.sif"
 out="$PWD/run-$SLURM_JOB_ID"
 mkdir -- "$out"
 mkdir -- "$out/home" "$out/tmp"
 image_hash=$(sha256sum "$image" | cut -d' ' -f1)
-code_sha=$(git rev-parse --verify HEAD)
 export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES"
 
 srun apptainer exec --cleanenv --nv --pwd /project \

@@ -89,12 +89,14 @@ See the [notebook quick start](notebooks/README.md) to create a dataset or explo
 
 ## Extract features on Rysy
 
-You need SSH access to Rysy, permission to submit Slurm jobs, and a **Find Targets** Parquet file without extracted features. Start with a small shard. Replace `rysy` with your own SSH alias if it differs. No Makefile or local Python setup is needed.
+Start in the root of your **local** SAOS checkout with a small **Find Targets** Parquet file named `targets.parquet` that does not already have features. You need SSH access to Rysy and permission to submit Slurm jobs. Replace `rysy` with your SSH alias if it differs. No Makefile or local Python setup is needed.
 
-1. **On your computer**, create the checkout on Rysy and copy the input. Use a branch containing the `hpc/` scripts; if testing an unmerged PR, add `--branch <pr-branch>` to `git clone`. If you already have the checkout, skip the clone.
+1. **From the local repo**, copy the committed runtime files and the input to Rysy. Use an unused remote directory name if `~/saos-compensation` already exists, and use that same path throughout. This does not copy `.git`, `.env`, or local caches.
 
    ```bash
-   ssh rysy 'git clone https://github.com/PDSa-PROJECT/saos-compensation.git "$HOME/saos-compensation"'
+   revision=$(git rev-parse --verify HEAD)
+   git archive "$revision" -- hpc src configs .python-version pyproject.toml uv.lock README.md LICENSE |
+     ssh rysy "mkdir saos-compensation && tar -xf - -C saos-compensation && printf '%s\n' '$revision' > saos-compensation/.saos-revision"
    scp targets.parquet rysy:~/saos-compensation/targets.parquet
    ssh rysy
    ```
