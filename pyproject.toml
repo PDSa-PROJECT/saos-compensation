@@ -44,6 +44,11 @@ pytorch-macos = [
 pytorch-cuda-linux = [
     "basal; sys_platform == 'linux'",
 ]
+rysy-gguf = [
+    "basal[gguf]; sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'",
+    "torch==2.14.1+cpu; sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'",
+    "llama-cpp-python==0.3.36; sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'",
+]
 
 [dependency-groups]
 dev = [
@@ -62,8 +67,21 @@ test = [
     "pytest>=9.1.1",
 ]
 
+[tool.uv]
+conflicts = [
+    [{ extra = "rysy-gguf" }, { extra = "pytorch-cuda-linux" }],
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
 basal = { url = "https://github.com/rkinas/basal/archive/refs/tags/v2.4.1.tar.gz" }
+torch = [{ index = "pytorch-cpu", extra = "rysy-gguf", marker = "sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'" }]
+# Expected lockfile SHA-256: 3d8d9009c800ecfb3f213825bd237c293835ed6bcb0dd1df9a95b57082ac166d.
+llama-cpp-python = { url = "https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.36-cu121/llama_cpp_python-0.3.36-py3-none-manylinux_2_35_x86_64.whl", extra = "rysy-gguf" }
 
 [tool.ruff]
 target-version = "py312"
