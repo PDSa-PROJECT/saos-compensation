@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+Added the opt-in `find_targets_v2` pipeline for judgment-level non-pecuniary compensation. It shares artifact handling with v1 and leaves the default training workflow unchanged. On the local 100-judgment audit, v2 matched 77 of 98 determinate labels (v1: 33), leaving 21 expected amounts unresolved. An independent audit and full-corpus run remain pending.
+
 The explorer and data report select local Parquet files only. A separate S3 download form saves one exact object locally without affecting ZenML artifact storage.
 
 The ZenML workflow now assembles cases, extracts case-level features, and prepares 2025 PLN targets, frozen incident-grouped splits, reusable embeddings, and fold-specific model inputs. The notebook runs the stages individually or in order from one submission. Local tests use controlled external boundaries. Live LLM/S3 runs, manual incident review, and Random Forest fitting and evaluation remain pending.
@@ -102,8 +104,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - Compare a fixed Polish model against the labeled feature sample before selecting it.
 
 ## Log
-
-- 2026-12-18: Added docs/data-report.md with the S3 launch command and a table of which dataset each report part uses (chapter 4: 2026-12-12 find_targets and the target review CSV; chapters 5–8: reviewed 100-judgment extract_features by default; Basal-only dataset not analyzed yet). The root README now only links this note instead of describing the report.
 
 - 2026-12-18: Replaced the first data_report_nb.py form (dataset plus selection, eligibility, amount, fragment, reason and paging filters with Apply) by a plain dataset dropdown, like the chapter 5 selector, preselecting the 2026-12-12 find_targets dataset; chapter 4 now renders without Apply. The judgment explorer at the end has no filters: it previews the first 50 rows, while previous/next navigation and ID lookup cover all rows. Verified marimo check --strict and in the browser on S3 (find_targets preselected, chapter 4 charts, explorer 1 of 42 816).
 
@@ -202,3 +202,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-30: Added case assembly, case-based feature extraction and training preparation. An isolated local ZenML smoke test verified artifact handoffs, split reuse and embedding reuse with controlled external boundaries. Live review and S3 verification, manual incident review and model fitting remain pending.
 
 - 2026-12-30: Added one-click notebook execution of the five ZenML pipelines. Verified exact artifact handoffs, optional split reuse and stopping at the first failure with mocked stages.
+
+- 2027-01-01: Added a separate, versioned `find_targets_v2` stage with shared Parquet I/O and focused extraction tests. The local comparison corrected 54 of 65 v1 disagreements, and 10 previously correct labels became null. No old artifacts were overwritten and no audited Parquet was committed.
