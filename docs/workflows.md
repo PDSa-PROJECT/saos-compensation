@@ -4,15 +4,16 @@ Run the five ZenML pipelines separately, passing exact upstream artifact version
 
 - `collect_cases(start_date, end_date, phrases, selected_phrases=None, max_records=0, timeout=30.0, drop_rejected=False)` searches SAOS with one shared timed session, fetches unique full judgments up to a positive cap (0 means unlimited), joins court metadata and retains selected, filtered and rejected IDs by default. It does not run a model.
 - `find_targets(artifact_id, config_dir=None, max_rows=None, drop_rejected=False)` selects the exact collection artifact-version UUID and runs existing embedding-based amount logic on selected cases only. Unconfirmed amounts remain null. It does not load Basal.
+- `find_targets_v2(artifact_id, max_rows=None, drop_rejected=False)` is a separate, rule-based stage for non-pecuniary compensation (*zadośćuczynienie*) in the current judgment. It reads the same collection input and publishes the same row schema, with a different stage and target definition in the footer. It does not load models or require extraction configuration. It records source evidence in `target_json`; unclear amounts remain null, and zero requires dismissal of the modeled claim. It is not connected to `build_case_dataset` or the default notebook workflow.
 - `build_case_dataset(artifact_id)` links judgments, resolves the final award, then keeps only cases with a confirmed positive amount. It requires a target artifact made without a row limit or rejection filtering. Separate lawsuits with the same explicit incident date and strongly overlapping factual text get the same `group_id`. This heuristic can miss related cases and needs sampled review before training.
 - `extract_features(artifact_id, config_dir=None, review_model=None)` now accepts a **case artifact**, not a target artifact. It reads award metadata from the award judgment and uses first-instance descriptions where possible, falling back to the appeal for missing fields. With an explicit Claude model ID, the stage sends candidate descriptions and their evidence—not awards or whole judgments—to Anthropic. This requires `ANTHROPIC_API_KEY`. Without a model ID it prepares tabular data only. It retains cases without usable text.
 - `prepare_training_data(artifact_id, ...)` computes 2025 PLN and `log1p` targets, then saves a grouped test holdout and five CV folds. Text runs reuse the manifest from the tabular run; they also publish raw embeddings and omit cases without reviewed damage descriptions from model inputs without reassigning them. Each fold fits its own categorical encoding and optional PCA on training rows only. Random Forest fitting and evaluation are separate work.
 
 Collection accepts a valid detail envelope whose `textContent` is an empty or whitespace-only string, preserving it as a rejected row with reason `Missing judgment text`. It continues with later judgments and counts the rejected row toward `max_records`; `drop_rejected=True` omits it after collection. Malformed envelopes, mismatched IDs, non-string text and HTTP failures still fail the run. The legacy downloader retains its strict nonempty-text requirement.
 
-In `find_targets`, `max_rows` is a positive integer or `None` (all rows). The stage processes the first N rows in stored order before optional output filtering. Such bounded outputs are useful for inspecting target extraction but are not accepted by `build_case_dataset`.
+In both target stages, `max_rows` is a positive integer or `None` (all rows). The stage processes the first N rows in stored order before optional output filtering. Such bounded outputs are useful for inspecting target extraction but are not accepted by `build_case_dataset`.
 
-With `drop_rejected=True`, collection keeps only `selection_status="selected"`, and `find_targets` keeps selected rows with a confirmed amount (including zero). Collection's `max_records` counts unique fetched details before dropping. Every run publishes a new artifact without changing its input.
+With `drop_rejected=True`, collection keeps only `selection_status="selected"`, and both target stages keep selected rows with a confirmed amount (including zero). Collection's `max_records` counts unique fetched details before dropping. Every run publishes a new artifact without changing its input.
 
 Each step stages validated Parquet temporarily, then its `ParquetMaterializer` publishes it with a name such as `2026-11-29_12-34-56Z_local_collect_cases_2020-01-02_to_2020-12-30.parquet` using ZenML's `fileio.copy` with overwrite disabled. Names contain creation time in UTC (`Z`), storage type, stage and actual judgment-date bounds of the output rows. Footer provenance records `created_at`, `storage_type` and `judgment_date_range` with `start_date`/`end_date`; these bounds can narrow after row limits or filtering and differ from collection query dates. Undated or empty outputs use `dates_unknown` and null bounds. ZenML cleans staging files after step execution. Loading resolves the single named Parquet object without reading its table; legacy `data.parquet` artifacts remain supported at their existing paths. Stage execution reads the chosen input directly through an artifact-store stream; it currently processes rows in memory. PyArrow handles serialization in the core storage module. The same ZenML transport supports local and S3 storage, selected by stack configuration. S3 requires ZenML's optional S3 integration and credentials; no bucket is provisioned by pipeline code.
 
@@ -40,6 +41,15 @@ run = collect_cases(start_date="2020-01-01", end_date="2020-12-31",
 version = run.steps["collect_cases_step"].outputs["output"][0]
 reference = version.load()  # URI only; suitable for a later lazy scan
 target_run = find_targets(artifact_id=str(version.id))
+```
+
+Run the experimental definition on the same collection version:
+
+```python
+from saos_workflows.pipelines.find_targets import find_targets_v2
+
+run_v2 = find_targets_v2(artifact_id=str(version.id))
+targets_v2 = run_v2.steps["find_targets_v2_step"].outputs["output"][0]
 ```
 
 ### Prepare tabular data, then add reviewed text
