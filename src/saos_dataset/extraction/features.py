@@ -1,37 +1,22 @@
-"""Feature extraction with source, relevance and leakage checks."""
+"""Feature extraction from court findings with source and relevance checks."""
 
 from .model import decisions
 from .source import text as api
 from .source.passages import extraction_batches, feature_input, source_blocks
 
 
-def select_facts(diagnostics, threshold, maximum_leak):
+def select_facts(diagnostics):
     """
-    Mark factual passages that meet confidence and leakage constraints.
+    Mark passages that can be stored as factual descriptions.
 
     args:
-        diagnostics: Fragment decisions and their source locations.
-        threshold: Minimum decision confidence.
-        maximum_leak: Maximum admitted leakage score.
+        diagnostics: Fragments with their source locations.
 
     returns:
         Accepted factual fragments.
     """
     for row in diagnostics:
-        answer, section = row["answers"], row["answers"]["sekcja"]
         checks = [
-            (
-                section["choice"] != "fakty",
-                f"not factual (section={section['choice']})",
-            ),
-            (
-                section["confidence"] < threshold,
-                f"factual confidence={section['confidence']:.3f}, required >= {threshold}",
-            ),
-            (
-                answer["wyciek"]["noul"] > maximum_leak,
-                f"leakage={answer['wyciek']['noul']:.3f}, required <= {maximum_leak}",
-            ),
             (
                 bool(api.CURRENCY.search(row["text"])),
                 "source sentence contains currency",
@@ -117,7 +102,8 @@ async def extract_features(server, text, config, identifier):
     selected = feature_input(text, config)
     descriptions = {field: "brak informacji" for field in fields}
     evidence = {field: [] for field in fields}
-    statuses = {field: "no description extracted" for field in fields}
+    withheld = selected["status"].startswith("withheld")
+    statuses = {field: selected["status"] if withheld else "no description extracted" for field in fields}
     confidence = {field: None for field in fields}
     native, reviews = [], {}
     passages = [
@@ -202,20 +188,16 @@ async def extract_features(server, text, config, identifier):
                 state = {
                     "oceniany_fragment": value,
                     "osoby_objęte_świadczeniem": subjects,
-                    "poprzedzajacy_kontekst": text[max(0, start - context) : start],
-                    "nastepujacy_kontekst": text[end : end + context],
+                    "poprzedzajacy_kontekst": text[max(selected["start"], start - context) : start],
+                    "nastepujacy_kontekst": text[end : min(selected["end"], end + context)],
                 }
                 questions = {
-                    "sekcja": {"type": "choice", **config["questions"]["section"]},
-                    "wyciek": {"type": "noul", **config["questions"]["leakage"]},
-                    **{
-                        f"fit_{name}": {
-                            "type": "noul",
-                            "instructions": ("Oceń zgodność tylko dla wskazanych osób objętych świadczeniem. Zachowaj numery w nawiasach przy inicjałach. " if subjects else "")
-                            + "Czy oceniany fragment odpowiada na pytanie: " + fields[name],
-                        }
-                        for name in sorted(span_fields[start, end])
-                    },
+                    f"fit_{name}": {
+                        "type": "noul",
+                        "instructions": ("Oceń zgodność tylko dla wskazanych osób objętych świadczeniem. Zachowaj numery w nawiasach przy inicjałach. " if subjects else "")
+                        + "Czy oceniany fragment odpowiada na pytanie: " + fields[name],
+                    }
+                    for name in sorted(span_fields[start, end])
                 }
                 answers = await decisions.ask(server, state, questions, config)
                 row = {
@@ -224,11 +206,7 @@ async def extract_features(server, text, config, identifier):
                     "end": end,
                     "answers": answers,
                 }
-                select_facts(
-                    [row],
-                    threshold,
-                    config["system_one"]["maximum_leak_probability"],
-                )
+                select_facts([row])
                 reviews[start, end] = row
             review = reviews[start, end]
             if (

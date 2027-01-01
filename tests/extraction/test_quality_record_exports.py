@@ -3,9 +3,9 @@
 from saos_dataset.extraction.quality import rejection_reason, target_rejection_reason
 
 
-def test_admission_requires_confirmed_targets_and_safe_selected_evidence():
+def test_admission_requires_confirmed_targets_and_relevant_selected_evidence():
     """
-    Reject weak awards and unsafe evidence at configured boundaries.
+    Reject weak awards and unreviewed or irrelevant evidence at configured boundaries.
 
     args:
         None
@@ -18,7 +18,6 @@ def test_admission_requires_confirmed_targets_and_safe_selected_evidence():
         "target_fields": ["zadoscuczynienie"],
         "system_one": {
             "amount_minimum_probability": 0.6,
-            "maximum_leak_probability": 0.2,
             "minimum_probability": 0.6,
         },
     }
@@ -34,7 +33,7 @@ def test_admission_requires_confirmed_targets_and_safe_selected_evidence():
             {
                 "start": 0,
                 "end": 10,
-                "answers": {"wyciek": {"noul": 0.2}, "fit_damage": {"noul": 0.9}},
+                "answers": {"fit_damage": {"noul": 0.9}},
             }
         ],
     }
@@ -42,9 +41,9 @@ def test_admission_requires_confirmed_targets_and_safe_selected_evidence():
     result["award"]["verification"]["noul"] = 0.59
     assert rejection_reason(result, config) is not None
     result["award"]["verification"]["noul"] = 0.6
-    result["description_reviews"][0]["answers"]["wyciek"]["noul"] = 0.21
+    reviews = result.pop("description_reviews")
     assert rejection_reason(result, config) is not None
-    result["description_reviews"][0]["answers"]["wyciek"]["noul"] = 0.2
+    result["description_reviews"] = reviews
     result["description_reviews"][0]["answers"]["fit_damage"]["noul"] = 0.59
     assert rejection_reason(result, config) is not None
     result["description_reviews"][0]["answers"]["fit_damage"]["noul"] = 0.6
@@ -66,7 +65,6 @@ def test_confirmed_component_does_not_require_other_components_to_be_known():
         "target_fields": ["zadoscuczynienie", "pozostale_odszkodowanie"],
         "system_one": {
             "amount_minimum_probability": 0.6,
-            "maximum_leak_probability": 0.2,
             "minimum_probability": 0.6,
         },
     }

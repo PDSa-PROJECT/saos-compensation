@@ -28,7 +28,7 @@ def admission_decision(result, config):
 
 def rejection_reason(result, config):
     """
-    Reject missing or weak targets and leakage in selected feature evidence.
+    Reject missing or weak targets and unreviewed or irrelevant feature evidence.
 
     args:
         result: Extraction result with model decisions and evidence.
@@ -40,7 +40,6 @@ def rejection_reason(result, config):
     reason = target_rejection_reason(result["award"], config)
     if reason is not None:
         return reason
-    maximum = config["system_one"]["maximum_leak_probability"]
     for field in config["fields"]:
         quotes = result.get("evidence", {}).get(field, [])
         if (
@@ -55,14 +54,8 @@ def rejection_reason(result, config):
                 for row in result.get("description_reviews", [])
                 if row["start"] <= quote["start"] and row["end"] >= quote["end"]
             ]
-            if not reviews or any(
-                row["answers"]["wyciek"]["noul"] > maximum for row in reviews
-            ):
-                return (
-                    "missing leakage review or excessive leakage in selected features"
-                )
             minimum = config["system_one"]["minimum_probability"]
-            if any(
+            if not reviews or any(
                 row["answers"].get(f"fit_{field}", {}).get("noul", 0) < minimum
                 for row in reviews
             ):

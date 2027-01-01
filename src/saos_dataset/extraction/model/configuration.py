@@ -76,7 +76,6 @@ def load_config(directory=None, overrides=None):
             for key, value in basal.model_dump().items()
             if key in (
                 "minimum_probability",
-                "maximum_leak_probability",
                 "amount_minimum_probability",
             )
         }

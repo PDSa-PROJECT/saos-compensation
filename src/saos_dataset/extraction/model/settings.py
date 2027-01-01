@@ -20,7 +20,6 @@ class BasalSettings(Settings):
     model: Literal["Remek/basal-2.0-mini", "Remek/basal-2.0-4.5B"]
     device: Device
     minimum_probability: Probability
-    maximum_leak_probability: Probability
     amount_minimum_probability: Probability
 
 

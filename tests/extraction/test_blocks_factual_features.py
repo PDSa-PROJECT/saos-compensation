@@ -10,39 +10,24 @@ from saos_dataset.extraction.model import decisions
 from saos_dataset.extraction.targets import amounts
 
 
-@pytest.mark.parametrize(
-    ("section", "confidence", "leak", "fit", "accepted"),
-    [
-        ("fakty", 0.9, 0.01, 0.9, True),
-        ("rozwazania", 0.9, 0.01, 0.9, False),
-        ("fakty", 0.9, 0.9, 0.9, False),
-        ("fakty", 0.1, 0.01, 0.9, False),
-        ("fakty", 0.9, 0.01, 0.1, False),
-    ],
-)
+@pytest.mark.parametrize(("fit", "accepted"), [(0.9, True), (0.1, False)])
 def test_direct_extraction_reviews_only_selected_source_sentences(
     monkeypatch,
-    section,
-    confidence,
-    leak,
     fit,
     accepted,
 ):
     """
-    Extract before classification and share source reviews across selected fields.
+    Extract before relevance review and share source reviews across selected fields.
 
     args:
         monkeypatch: Scoped model replacements.
-        section: Selected sentence's semantic role.
-        confidence: Confidence in the semantic role.
-        leak: Selected sentence's target leakage score.
         fit: Relevance of the sentence to its proposed field.
         accepted: Whether the candidate should become a feature.
 
     returns:
         None.
     """
-    text = "Powódka wymagała rehabilitacji.\nSąd uznał żądanie za zasadne."
+    text = "Sąd ustalił:\nPowódka wymagała rehabilitacji.\nSąd uznał opinię za jasną.\nSąd zważył:\nKwota jest odpowiednia."
     sentence = "Powódka wymagała rehabilitacji."
     config = config_module.load_config()
     config["fields"] = {"harm_type": "Krzywda", "life_impact": "Wpływ na życie"}
@@ -106,11 +91,7 @@ def test_direct_extraction_reviews_only_selected_source_sentences(
         assert events == ["target", "instance", "extract"]
         assert state["oceniany_fragment"] == sentence
         events.append("review")
-        return {
-            "sekcja": {"choice": section, "confidence": confidence},
-            "wyciek": {"noul": leak},
-            **{name: {"noul": fit} for name in questions if name.startswith("fit_")},
-        }
+        return {name: {"noul": fit} for name in questions}
 
     monkeypatch.setattr(amounts, "extract_award", extract_award)
     monkeypatch.setattr(decisions, "ask", ask)
