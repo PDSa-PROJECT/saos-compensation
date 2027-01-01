@@ -2,7 +2,7 @@
 
 
 DEFAULTS = {
-    "version": "saos-extraction-32",
+    "version": "saos-extraction-33",
     "chunk_characters": 6000,
     "context_characters": 600,
     "system_one": {
@@ -15,37 +15,6 @@ DEFAULTS = {
     },
     "language": "pl",
     "questions": {
-        "section": {
-            "instructions": "Jaka jest funkcja wyłącznie ocenianego fragmentu? Poprzedni i "
-            "następny tekst służą tylko ustaleniu kontekstu i autora twierdzenia. "
-            "Nie przypisuj ich treści ocenianemu fragmentowi. Opis faktów może "
-            "znajdować się w UZASADNIENIU bez własnego nagłówka. Odróżnij co się "
-            "wydarzyło od dlaczego sąd wydał taki wyrok lub przyznał taką kwotę. "
-            "Jeśli treści są połączone, wybierz mieszany; jeśli brak podstaw do "
-            "decyzji, niejednoznaczny.",
-            "criteria": {
-                "fakty": "Opis ustalonych faktów tej sprawy: zdarzenia, krzywdy, osoby "
-                "lub jej sytuacji i następstw. Bez żądań i bez oceny prawnej.",
-                "stanowiska": "Żądania, zarzuty lub twierdzenia stron, bez potwierdzenia "
-                "ich przez sąd.",
-                "rozstrzygniecie": "Sentencja: co sąd zasądził, oddalił lub nakazał.",
-                "rozwazania": "Rozważania prawne, precedensy lub uzasadnienie "
-                "rozstrzygnięcia.",
-                "mieszany": "W jednym fragmencie połączono opis faktów z oceną prawną, "
-                "uzasadnieniem kwoty lub niepotwierdzonymi twierdzeniami "
-                "strony.",
-                "niejednoznaczny": "Nie można rozstrzygnąć, czy to ustalenia sądu, "
-                "twierdzenia strony czy rozważania; niewystarczający "
-                "kontekst.",
-                "inne": "Nagłówek, metadane, podpis, sygnatura lub sama lista dowodów.",
-            },
-        },
-        "leakage": {
-            "instructions": "Oceń wyłącznie oceniany fragment, nie jego sąsiadów. Czy ujawnia "
-            "kwotę żądaną, zasądzoną lub wcześniej wypłaconą, wynik postępowania, "
-            "albo wyjaśnia wybór wysokości świadczenia? Także bez podania liczby. "
-            "Sam opis urazu i jego skutków nie jest uzasadnieniem wysokości."
-        },
         "extraction": {
             "instructions": "Dla każdego pola wybierz fragment źródła odpowiadający na jego pytanie. "
             "Zachowaj negacje, osobę i czas. Nie dopisuj faktów. Opisuj osoby dochodzące "

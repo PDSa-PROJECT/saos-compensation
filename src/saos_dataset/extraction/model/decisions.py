@@ -121,7 +121,6 @@ async def ask(server, state, questions, config):
             if key
             not in {
                 "minimum_probability",
-                "maximum_leak_probability",
                 "amount_minimum_probability",
             }
         },

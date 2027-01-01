@@ -28,6 +28,7 @@ def test_configured_question_is_used_for_extraction_and_relevance(
     path.write_text(yaml.safe_dump(settings, allow_unicode=True))
     config = configuration.load_config(config_directory)
     source = "Złamana noga."
+    text = f"Sąd ustalił:\n{source}\nSąd zważył:\nKwota jest odpowiednia."
     seen = []
 
     async def ask(server, state, questions, config):
@@ -52,19 +53,17 @@ def test_configured_question_is_used_for_extraction_and_relevance(
                 "opis": {
                     "data": {"damage": source},
                     "fields": {
-                        "damage": {"start": 0, "end": len(source), "confidence": 0.9}
+                        "damage": {"start": state.index(source), "end": state.index(source) + len(source), "confidence": 0.9}
                     },
                 }
             }
         assert questions["fit_damage"]["instructions"].endswith(question)
         seen.append("review")
         return {
-            "sekcja": {"choice": "fakty", "confidence": 0.9},
-            "wyciek": {"noul": 0.01},
             "fit_damage": {"noul": 0.9},
         }
 
     monkeypatch.setattr(decisions, "ask", ask)
-    result = asyncio.run(features.extract_features(None, source, config, 42))
+    result = asyncio.run(features.extract_features(None, text, config, 42))
     assert result["features"] == {"damage": source}
     assert seen == ["extract", "review"]

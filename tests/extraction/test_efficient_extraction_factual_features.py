@@ -63,11 +63,10 @@ def test_missing_fields_do_not_trigger_fallback(monkeypatch, treatment_in_findin
                     "line_probability": 0.9,
                 }
             return {"opis": {"data": data, "fields": details}}
-        return {
-            "sekcja": {"choice": "fakty", "confidence": 0.99},
-            "wyciek": {"noul": 0.01},
-            **{key: {"noul": 0.99} for key in questions if key.startswith("fit_")},
-        }
+        # The review must not see the considerations or repeat the extraction's own judgement.
+        assert "zważył" not in "".join(map(str, state.values()))
+        assert all(key.startswith("fit_") for key in questions)
+        return {key: {"noul": 0.99} for key in questions}
 
     monkeypatch.setattr(decisions, "ask", ask)
     result = asyncio.run(features_module.extract_features(None, text, config, 1))
@@ -83,24 +82,18 @@ def test_missing_fields_do_not_trigger_fallback(monkeypatch, treatment_in_findin
 
 
 @pytest.mark.parametrize(
-    ("text", "section", "probability", "leakage", "fit", "reason", "calls"),
+    ("text", "fit", "reason", "calls"),
     [
-        ("Powód złamał nogę.", "fakty", 0.99, 0.01, 0.99, "accepted", 2),
-        ("Powód złamał nogę.", "rozwazania", 0.99, 0.01, 0.99, "not factual", 2),
-        ("Powód złamał nogę.", "fakty", 0.4, 0.01, 0.99, "factual confidence=0.400", 2),
-        ("Powód złamał nogę.", "fakty", 0.99, 0.8, 0.99, "leakage=0.800", 2),
-        ("Powód złamał nogę.", "fakty", 0.99, 0.01, 0.3, "field relevance=0.300", 2),
-        ("Powód zapłacił 100 zł.", "fakty", 0.99, 0.01, 0.99, "contains currency", 1),
-        (None, "fakty", 0.99, 0.01, 0.99, "no description extracted", 1),
+        ("Powód złamał nogę.", 0.99, "accepted", 2),
+        ("Powód złamał nogę.", 0.3, "field relevance=0.300", 2),
+        ("Powód zapłacił 100 zł.", 0.99, "contains currency", 1),
+        (None, 0.99, "no description extracted", 1),
     ],
 )
 def test_feature_logs_report_existing_decision_failures_without_extra_calls(
     monkeypatch,
     capsys,
     text,
-    section,
-    probability,
-    leakage,
     fit,
     reason,
     calls,
@@ -112,9 +105,6 @@ def test_feature_logs_report_existing_decision_failures_without_extra_calls(
         monkeypatch: Scoped model replacement.
         capsys: Captured progress and rejection details.
         text: Extracted sentence or missing value.
-        section: Factuality class returned by the review.
-        probability: Factuality confidence.
-        leakage: Leakage probability.
         fit: Field relevance probability.
         reason: Expected explanation in console output.
         calls: Expected number of unchanged model decisions.
@@ -122,7 +112,8 @@ def test_feature_logs_report_existing_decision_failures_without_extra_calls(
     returns:
         None.
     """
-    source = text or "Powód złamał nogę."
+    findings = text or "Powód złamał nogę."
+    source = f"Sąd ustalił:\n{findings}\nSąd zważył:\nKwota jest odpowiednia."
     config = config_module.load_config()
     config["fields"] = {"harm_type": "Injury"}
     events = []
@@ -147,8 +138,8 @@ def test_feature_logs_report_existing_decision_failures_without_extra_calls(
                     "data": {"harm_type": text},
                     "fields": {
                         "harm_type": {
-                            "start": 0 if text else None,
-                            "end": len(text) if text else None,
+                            "start": state.index(text) if text else None,
+                            "end": state.index(text) + len(text) if text else None,
                             "confidence": 0.9,
                             "line_probability": 0.9,
                         }
@@ -156,8 +147,6 @@ def test_feature_logs_report_existing_decision_failures_without_extra_calls(
                 }
             }
         return {
-            "sekcja": {"choice": section, "confidence": probability},
-            "wyciek": {"noul": leakage},
             "fit_harm_type": {"noul": fit},
         }
 
@@ -168,3 +157,32 @@ def test_feature_logs_report_existing_decision_failures_without_extra_calls(
     if reason != "accepted":
         assert reason in result["field_status"]["harm_type"]
         assert result["features"]["harm_type"] == "brak informacji"
+
+
+def test_withheld_judgment_reports_the_reason_without_model_calls(monkeypatch):
+    """
+    Leave features empty and record why when no findings can be separated.
+
+    args:
+        monkeypatch: Scoped model replacement.
+
+    returns:
+        None.
+    """
+    async def ask(*args):
+        """
+        Fail on any model request.
+
+        args:
+            args: Unused request arguments.
+
+        returns:
+            None; always raises.
+        """
+        raise AssertionError("A withheld judgment must not reach the model")
+
+    monkeypatch.setattr(decisions, "ask", ask)
+    config = config_module.load_config()
+    result = asyncio.run(features_module.extract_features(None, "WYROK\nZasądza świadczenie.", config, 1))
+    assert set(result["field_status"].values()) == {"withheld; no reasoning section"}
+    assert not any(result["evidence"].values())

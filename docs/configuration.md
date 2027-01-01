@@ -49,7 +49,7 @@ Context sizes belong to the extraction configuration. Changing them requires a s
 
 The current models are:
 
-- **Remek/basal-2.0-4.5B:** extracts predictors and reviews factuality, relevance and leakage. `basal.yaml` can alternatively select the supported `Remek/basal-2.0-mini` checkpoint. Revisions are pinned in code.
+- **Remek/basal-2.0-4.5B:** extracts predictors from the court's findings and reviews their relevance to each field. `basal.yaml` can alternatively select the supported `Remek/basal-2.0-mini` checkpoint. Revisions are pinned in code.
 - **sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2:** embeds target patterns and eligible monetary contexts of configured word lengths to select a judgment amount sentence.
 
 Missing model files download automatically from Hugging Face. Runtime settings `MODEL_CACHE_PATH`, `ENCODER_CACHE_PATH` and `LOCALITIES_PATH` select the Basal, embedding and GUGiK cache locations, defaulting to `basal_weights`, `embedding_weights` and `tmp/gugik`. They are exposed as `config["paths"]` for processing callers. Keep model caches outside a size-limited output directory. Cache locations do not change the extraction signature; locality snapshot contents are still verified against the checkpoint. Reusable `create_embeddings` callers may pass `cache_dir` directly.

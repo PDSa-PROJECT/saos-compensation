@@ -76,7 +76,6 @@ def test_pipeline_writes_separate_outputs_and_closes_extractor(
                     "start": 0,
                     "end": len(text),
                     "answers": {
-                        "wyciek": {"noul": 0.01},
                         f"fit_{text_field}": {"noul": 0.9},
                     },
                 }
@@ -293,7 +292,7 @@ def test_denied_case_saves_zero_with_damage(
             "evidence": {field: [{"start": 0, "end": len(text)}]},
             "description_reviews": [{
                 "start": 0, "end": len(text),
-                "answers": {"wyciek": {"noul": 0.01}, "fit_damage": {"noul": 0.9}},
+                "answers": {"fit_damage": {"noul": 0.9}},
             }],
         }
 

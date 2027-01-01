@@ -33,39 +33,60 @@ def fragments(text, limit):
 
 
 
+# Published texts sometimes split or misspell the word: "S ąd", "Są d", "Sad".
+COURT = r"\bs ?[ąa] ?d\b"
+NUMBERING = r"^(?:[\dIVX]+[.)] ?)*"
+FINDINGS = re.compile(
+    rf"^{COURT}(?:(?!zważył)[^\n.]){{0,80}}?\bustalił(?: i zważył)?(?:,? co następuje|,? (?:następujący )?stan faktyczny)? ?[:;.]?$"
+    rf"|^[^\n]{{0,90}}{COURT}(?:(?!zważył)[^\n.]){{0,80}}?\bustalił(?: i zważył)?,? "
+    r"(?:co następuje|następując\w+ (?:stan|fakt)[^\n]{0,60}|że ?:) ?[:;.]?$"
+    rf"|{NUMBERING}(?:ustalenia faktyczne|stan faktyczny|fakty uznane za udowodnione) ?[:.]?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+CONSIDERATIONS = re.compile(
+    # The whole paragraph is cut, because its opening words already belong to the considerations.
+    rf"^[^\n]*{COURT}(?:(?!ustalił)[^\n.]){{0,80}}?\b(?:zwa ?żył\b|rozważył,? co następuj)"
+    rf"|^{COURT}[^\n]{{0,80}}?\bzwa ?żył,? co następuj"
+    # Judgments and criminal-case forms without "zważył".
+    rf"|{NUMBERING}(?:rozważania(?: prawne)?|ocena (?:prawna|dowodów|faktów)|stan prawny|kwalifikacja prawna"
+    r"|(?:wyjaśnienie )?podstaw[ay] prawn(?:a|ej) wyroku|dowody będące podstawą ustalenia faktów"
+    r"|fakty uznane za nieudowodnione|sąd przeprowadził następujące rozważania prawne) ?[:.]?$"
+    r"|^(?:powództwo|apelacja|roszczenie|żądanie) [^\n.]{0,60}?\b(?:zasług(?:uje|iwał)|(?:bez|nie|u)?zasadn|podlega)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def feature_input(text, config):
     """
-    Select source text for factual passage classification.
+    Select the court's findings, stopping before its legal considerations.
 
     args:
         text: Normalized Polish source text.
         config: Effective pipeline or acquisition settings.
 
     returns:
-        Selected source text, offsets and selection status.
+        Selected source text, offsets and selection status; the text is empty when
+        the findings cannot be separated from the ruling or the considerations.
     """
-    reasons = list(api.REASONS.finditer(text))
-    body_start = reasons[0].end() if len(reasons) == 1 else 0
-    facts = re.search(
-        r"^sąd(?:\s+\w+){0,3}\s+ustalił(?:\s+i\s+zważył)?(?:(?:,\s*|\s+)co następuje|\s+(?:następujący\s+)?stan faktyczny)?\s*[:.]?\s*$"
-        r"|^(?:ustalenia faktyczne|stan faktyczny)\s*[:.]?\s*$",
-        text[body_start:],
-        re.IGNORECASE | re.MULTILINE,
-    )
-    start = body_start + facts.end() if facts else body_start
-    reasoning = re.search(
-        r"^sąd(?:\s+\w+){0,3}\s+zważył[^\n]*$",
-        text[start:],
-        re.IGNORECASE | re.MULTILINE,
-    )
-    end = start + reasoning.start() if reasoning else len(text)
+    reasons = api.REASONS.search(text)
+    body_start = reasons.end() if reasons else 0
+    facts = FINDINGS.search(text, body_start)
+    start = facts.end() if facts else body_start
+    end = CONSIDERATIONS.search(text, start)
+    if not reasons and not facts:
+        status = "withheld; no reasoning section"
+    elif not end:
+        status = "withheld; no boundary before legal considerations"
+    elif facts:
+        status = "court factual findings"
+    else:
+        status = "reasoning body; factual heading unavailable"
+    stop = start if status.startswith("withheld") else end.start()
     return {
-        "text": text[start:end],
+        "text": text[start:stop],
         "start": start,
-        "end": end,
-        "status": "court factual findings"
-        if facts
-        else "reasoning body; factual heading unavailable",
+        "end": stop,
+        "status": status,
         "body_start": body_start,
     }
 

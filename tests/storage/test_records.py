@@ -33,7 +33,7 @@ def test_export_contains_only_features_targets_and_requested_debug_files(
             {
                 "start": 0,
                 "end": 15,
-                "answers": {"wyciek": {"noul": 0.01}, "fit_damage": {"noul": 0.9}},
+                "answers": {"fit_damage": {"noul": 0.9}},
             }
         ],
         "model_calls": [{"request": "input", "response": "output"}],
