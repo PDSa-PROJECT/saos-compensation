@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Szacowanie kwoty zadośćuczynienia na podstawie wyroków z SAOS</title>
+<style>
+:root {
+  --bg: #F5F7F8; --paper: #FFFFFF; --ink: #16212B; --muted: #3A4854; --reject: #5B6975; --rule: #AEB9C1; --hatch: #C6D0D7;
+  --amount: #C27A00; --amount-bg: #F3D49A;
+  --story: #1D5FA6; --story-bg: #BCD5F0;
+  --court: #1B8A6B; --court-bg: #AEDCCD;
+  --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --quote: Georgia, serif;
+  --mono: Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stage { width: 1600px; }
+.slide { position: relative; width: 1600px; height: 900px; overflow: hidden; background: var(--bg); font-size: 34px; line-height: 1.35; }
+.slide > * { position: absolute; }
+.slide > svg { left: 0; top: 0; width: 1600px; height: 900px; }
+svg text { font-family: var(--sans); font-size: 28px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+svg text.val { font-size: 32px; fill: var(--ink); font-weight: 500; }
+svg text.halo { stroke: var(--bg); stroke-width: 8px; stroke-linejoin: round; paint-order: stroke; }
+h2 { left: 60px; top: 46px; width: 1480px; font-size: 56px; white-space: nowrap; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+h1, h3, p { text-wrap: balance; }
+h3 { font-size: 36px; font-weight: 600; line-height: 1.25; }
+.label { font-size: 28px; line-height: 1.2; color: var(--ink); }
+.muted { color: var(--muted); }
+footer { left: 60px; top: 846px; width: 1480px; display: flex; gap: 40px; font-size: 28px; line-height: 34px; color: var(--muted); }
+footer b { color: var(--ink); font-weight: 600; }
+/* Ukryta pogrubiona kopia rezerwuje szerokość, więc nazwy sekcji nie przesuwają się między slajdami. */
+footer [data-name]::after { content: attr(data-name); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+footer span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* Schematy: bloki w HTML, strzałki w SVG na tych samych współrzędnych sceny. */
+.box { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 4px; text-align: center; text-wrap: balance; font-size: 30px; line-height: 1.2; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 4px; }
+.box strong { font-size: 40px; font-weight: 600; line-height: 1.2; }
+.box small { font-size: 28px; white-space: nowrap; }
+.amount { background: var(--amount-bg); }
+.story { background: var(--story-bg); }
+.court { background: var(--court-bg); }
+/* Grot wystaje 16 px poza koniec ścieżki, więc ścieżka kończy się 16 px przed blokiem. */
+.flow { fill: none; stroke: var(--ink); stroke-width: 3.5; }
+.arrow { fill: none; stroke: var(--ink); stroke-width: 3.5; marker-end: url(#tip); }
+.arrow.reject { stroke: var(--reject); stroke-dasharray: 11 8; marker-end: url(#tip-reject); }
+.grid { stroke: var(--rule); stroke-width: 1.5; }
+.axis { stroke: var(--muted); stroke-width: 2.5; }
+
+.pending { background: repeating-linear-gradient(var(--angle, 135deg), var(--hatch) 0 9px, var(--bg) 9px 18px); border: 2px solid var(--rule); }
+.plate { background: var(--bg); padding: 8px; border-radius: 4px; }
+table { border-collapse: collapse; font-size: 30px; line-height: 1.2; }
+th { text-align: left; font-weight: 600; vertical-align: bottom; }
+td, th { padding: 0 6px; text-wrap: balance; border-bottom: 2px solid var(--rule); }
+td:first-child, th:first-child { padding-left: 0; }
+
+/* Slajd 1 */
+#s1 h1 { left: 60px; top: 110px; width: 860px; font-size: 72px; font-weight: 600; line-height: 1.15; letter-spacing: -.015em; }
+.ruling { fill: var(--ink); opacity: .17; }
+
+/* Slajd 6 */
+.sheet { background: var(--paper); border: 2.5px solid var(--rule); border-radius: 4px; }
+.quote { left: 34px; position: absolute; white-space: nowrap; transition: color .4s ease-out; }
+.quote q { quotes: none; font-family: var(--quote); font-size: 34px; line-height: 46px; }
+.quote mark { color: inherit; background: var(--amount-bg); padding: 4px 4px; margin: 0 -4px; border-radius: 3px; transition: background-color .4s ease-out; }
+.quote span { display: block; margin-top: 8px; font-size: 34px; line-height: 42px; color: var(--ink); }
+.quote.out { color: var(--reject); }
+.quote.out mark { background: transparent; }
+
+/* Slajd 8 */
+.case { border: 2.5px solid var(--rule); border-radius: 4px; }
+.card { transition: color .4s ease-out, border-color .4s ease-out, background-color .4s ease-out; }
+.card.out { color: var(--reject); border-color: var(--rule); background: var(--bg); }
+
+/* Slajd 9 */
+#chart-median .real { transition: opacity .3s ease-out, transform .6s ease-out, d .6s ease-out; }
+
+/* Slajd 10 */
+.cells { display: flex; height: 70px; border: 2.5px solid var(--ink); background: var(--paper); }
+.cells i { flex: 1; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 28px; border-left: 1.5px solid var(--reject); transition: background-color .5s ease-out; }
+.cells i:first-child { border-left: 0; }
+.cells i.gap { flex: 0 0 34px; border-left: 5px double var(--ink); }
+.cells.story-fill i { background: var(--story-bg); }
+.cells.court-fill i { background: var(--court-bg); }
+.cells.zero i { background: var(--paper); }
+.cells.zero i.gap { background: var(--story-bg); font-weight: 700; }
+
+/* Slajd 13 */
+.term { background: var(--ink); color: #F5F7F8; border-radius: 6px; padding: 22px 24px; font-family: var(--mono); font-size: 28px; line-height: 40px; white-space: pre; }
+.term .in { color: var(--story-bg); }
+.term .pending { display: inline-block; height: 32px; vertical-align: -6px; border: 0; }
+
+/* Stan bazowy = stan końcowy (także w druku). Na ekranie kroki jeszcze nieodsłonięte mają regułę :not(.on). */
+@media screen {
+  body { position: fixed; inset: 0; overflow: hidden; }
+  .stage { position: absolute; left: 50%; top: 50%; height: 900px; margin: -450px 0 0 -800px; }
+  .slide:not(.active) { display: none; }
+  .dim, .hid { transition: opacity .4s ease-out; }
+  .dim:not(.on) { opacity: .45; }
+  .hid:not(.on) { opacity: 0; }
+  .quote.out:not(.on) { color: var(--ink); }
+  .quote.out:not(.on) mark.on { background: var(--amount-bg); }
+  .quote mark:not(.on) { background: transparent !important; }
+  .card.out:not(.on) { color: var(--ink); border-color: var(--ink); background: var(--paper); }
+  .cells.story-fill:not(.on) i, .cells.court-fill:not(.on) i { background: var(--paper); }
+  #chart-median .real:not(.on) { opacity: 0; transform: translateY(var(--dy, 0)); d: var(--from); }
+}
+@media (prefers-reduced-motion: reduce) { *, #chart-median .real { transition: none !important; } }
+@page { size: 1600px 900px; margin: 0; }
+@media print {
+  .stage { transform: none !important; }
+  .slide { break-after: page; break-inside: avoid; }
+  .slide:last-child { break-after: auto; }
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="tip" viewBox="0 0 18 16" refX="2" refY="8" markerWidth="18" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L18 8 L0 16 Z" fill="#16212B"/></marker>
+  <marker id="tip-reject" viewBox="0 0 18 16" refX="2" refY="8" markerWidth="18" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L18 8 L0 16 Z" fill="#5B6975"/></marker>
+</defs></svg>
+<main class="stage">
+
+<section class="slide" id="s1" aria-label="Tytuł">
+  <h1>Szacowanie kwoty zadośćuczynienia na podstawie wyroków z SAOS</h1>
+  <p class="muted" style="left:60px;top:470px;width:860px;font-size:36px">SAOS: System Analizy Orzeczeń Sądowych</p>
+  <p style="left:60px;top:668px;width:860px;font-weight:500;line-height:48px">Michał Siniarski, <br>Marcin Brzykcy, <br>Magdalena Leymańczyk</p>
+  <svg id="ruling" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+  <p style="left:1372px;top:197px;width:168px;line-height:42px">dane sądu i sprawy</p>
+  <p style="left:1372px;top:425px;width:168px;line-height:42px">kwota</p>
+  <p style="left:1372px;top:686px;width:168px;line-height:42px">opis sprawy</p>
+</section>
+
+<section class="slide" aria-label="Pytanie badawcze">
+  <h2>Przepisy nie podają sposobu wyliczenia zadośćuczynienia</h2>
+  <p style="left:60px;top:160px;width:620px;height:450px;display:flex;align-items:center;font-size:46px;line-height:1.3">Czy dane zawarte w bazie SAOS pozwalają oszacować kwoty zadośćuczynień na podstawie informacji o sprawie?</p>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow" d="M1110 225H1154"/><path class="arrow" d="M1110 385H1154"/><path class="arrow" d="M1110 545H1154"/><path class="arrow" d="M1310 385H1354"/><path class="grid" d="M60 672H1540"/></svg>
+  <div class="box story" style="left:730px;top:160px;width:380px;height:130px;font-size:34px">Co się stało?</div>
+  <div class="box story" style="left:730px;top:320px;width:380px;height:130px;font-size:34px">Jaka szkoda i jakie ograniczenia?</div>
+  <div class="box court" style="left:730px;top:480px;width:380px;height:130px;font-size:34px">Jaki sąd, ile osób uprawnionych?</div>
+  <div class="box" style="left:1170px;top:160px;width:140px;height:450px;font-size:34px">Model</div>
+  <div class="box amount" style="left:1370px;top:320px;width:170px;height:130px;font-size:34px">Kwota w zł</div>
+  <p style="left:60px;top:712px;width:1480px;font-size:38px">Przepisy mówią tylko o <span style="font-family:var(--quote)">„odpowiedniej sumie”</span>, m.in. art. 445 i 448 k.c.</p>
+</section>
+
+<section class="slide" aria-label="Pobranie danych">
+  <h2>Wyroki i dane sądów pobiera się automatycznie z SAOS</h2>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow" d="M210 255H254"/><path class="arrow" d="M570 255H614"/><path class="arrow" d="M880 255H914"/><path class="arrow" d="M1230 255H1274"/><path class="arrow" d="M210 535H254"/><path class="arrow" d="M570 535H914"/><path class="arrow" d="M1230 535H1274"/></svg>
+  <div class="box" style="left:60px;top:160px;width:150px;height:470px;font-size:32px">API SAOS</div>
+  <div class="box" style="left:270px;top:160px;width:300px;height:190px;font-size:32px">Wyszukanie wyroków po dacie i słowie</div>
+  <div class="box" style="left:630px;top:160px;width:250px;height:190px;font-size:32px">Pobranie pełnych wyroków</div>
+  <div class="box" style="left:930px;top:160px;width:300px;height:190px;font-size:32px">Zapis wyroków <br>bez zmian (JSON)</div>
+  <div class="box" style="left:270px;top:440px;width:300px;height:190px;font-size:32px">Pobranie danych sądów i wydziałów</div>
+  <div class="box" style="left:930px;top:440px;width:300px;height:190px;font-size:32px">Zapis danych sądów <br>bez zmian (JSON)</div>
+  <div class="box" style="left:1290px;top:160px;width:250px;height:470px;font-size:32px">Surowe pliki JSON</div>
+  <p style="left:60px;top:706px;width:1480px;font-size:38px">Szukane słowo: „zadośćuczynienie” w dowolnej formie.</p>
+</section>
+
+<section class="slide" aria-label="Zbiór">
+  <h2>42 816 wyroków, głównie z lat 2013–2018</h2>
+  <h3 style="left:60px;top:146px;width:900px">Liczba wyroków według roku wydania</h3>
+  <h3 style="left:1020px;top:146px;width:520px">Szczebel sądu</h3>
+  <svg id="chart-years" viewBox="0 0 1600 900" role="img" aria-label="Wykres kolumnowy: najwięcej wyroków wydano w 2016 r. (5892), a od 2017 r. ich liczba spada."></svg>
+  <svg id="chart-level" viewBox="0 0 1600 900" role="img" aria-label="Wykres słupkowy: sądy okręgowe ok. 40%, apelacyjne ok. 33%, rejonowe ok. 27%."></svg>
+  <p style="left:1020px;top:546px;width:520px">10 miejscowości z największą liczbą wyroków: ok. 58%</p>
+  <p style="left:1020px;top:662px;width:520px">Udziały sądów odzwierciedlają wybór orzeczeń do publikacji, a nie liczbę spraw.</p>
+</section>
+
+<section class="slide" aria-label="Przepływ rekordów">
+  <h2>Od surowego wyroku do rekordu z cechami i kwotą</h2>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow" d="M290 240H334"/><path class="arrow" d="M600 240H750"/><path class="arrow" d="M1030 240H1254"/>
+    <g class="dim" data-step="1"><path class="arrow" d="M1400 300V574"/><path class="arrow" d="M1180 650H1016"/><path class="arrow" d="M1360 760V726"/></g>
+    <g class="dim" data-step="2"><path class="arrow reject" d="M475 300V424"/><path class="arrow reject" d="M900 300V424"/><path class="arrow reject" d="M1310 300V424"/></g>
+  </svg>
+  <div class="box" style="left:60px;top:180px;width:230px;height:120px">Wyroki i dane sądów</div>
+  <div class="box" style="left:350px;top:180px;width:250px;height:120px">Normalizacja i reguły wyboru</div>
+  <div class="box amount" style="left:766px;top:180px;width:264px;height:120px">MiniLM: <br>zasądzona kwota</div>
+  <div class="box story dim" data-step="1" style="left:1270px;top:180px;width:270px;height:120px">Basal: <br>cechy sprawy</div>
+  <div class="box court dim" data-step="1" style="left:1180px;top:590px;width:360px;height:120px">Dołączenie sądu, daty i miejscowości</div>
+  <div class="box dim" data-step="1" style="left:720px;top:590px;width:280px;height:120px">Osobne pliki cech i kwoty</div>
+  <div class="box dim" data-step="1" style="left:1180px;top:760px;width:360px;height:62px">Miejscowości: GUGiK</div>
+  <div class="box dim" data-step="2" style="left:350px;top:440px;width:990px;height:74px">Poza zbiorem analitycznym</div>
+  <p class="label" style="left:601px;top:0px;width:150px;top:auto;bottom:668px;text-align:center">wybrane: 42 816</p>
+  <p class="label" style="left:1032px;top:0px;width:232px;top:auto;bottom:668px;text-align:center">kwota ustalona: 17 177 (ok. 40%)</p>
+  <p class="label dim" data-step="1" style="left:1416px;top:334px;width:126px">cechy przyjęte</p>
+  <p class="label dim" data-step="2" style="left:491px;top:350px;width:220px">odfiltrowane</p>
+  <p class="label dim" data-step="2" style="left:916px;top:314px;width:180px">kwota nieustalona: 25 639</p>
+  <p class="label dim" data-step="2" style="left:1110px;top:334px;width:184px;text-align:right">cechy odrzucone</p>
+  <p style="left:60px;top:590px;width:600px">MiniLM porównuje znaczenie zdań. <br>Basal to model językowy, który wskazuje cytaty z wyroku.</p>
+</section>
+
+<section class="slide" aria-label="Ustalenie kwoty">
+  <h2>Nie każda kwota w wyroku jest kwotą zasądzoną</h2>
+  <div class="sheet" style="left:60px;top:160px;width:870px;height:560px">
+    <div class="quote out" data-step="2" style="top:44px"><q>powód wnosi o zasądzenie kwoty <mark data-step="1">100 zł</mark></q><span class="hid" data-step="2">żądanie</span></div>
+    <div class="quote out" data-step="2" style="top:228px"><q>ubezpieczyciel wypłacił poszkodowanemu <mark data-step="1">100 zł</mark></q><span class="hid" data-step="2">wcześniejsza wypłata</span></div>
+    <div class="quote" style="top:412px"><q>zasądza od pozwanego na rzecz powoda kwotę <mark data-step="1">100 zł</mark></q><span class="hid" data-step="3" style="font-weight:600">kwota zasądzona</span></div>
+  </div>
+  <h3 style="left:990px;top:152px;width:550px">Fragment wokół kwoty porównuje się ze zdaniami wzorcowymi</h3>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow dim" data-step="3" d="M1265 450V494"/></svg>
+  <div class="box dim" data-step="2" style="left:990px;top:305px;width:550px;height:145px;font-size:32px">1. Podobny do wzorca innej roli? <br>Kwota odpada.</div>
+  <div class="box dim" data-step="3" style="left:990px;top:510px;width:550px;height:145px;font-size:32px">2. Podobny do wzorca zasądzenia? <br>Kwota zostaje.</div>
+  <p class="dim" data-step="2" style="left:990px;top:676px;width:550px;white-space:nowrap">Próg podobieństwa: powyżej 0,85</p>
+  <p style="left:60px;top:760px;width:1480px">Kwota obejmuje też odszkodowanie i nawiązkę; nowy wariant: samo zadośćuczynienie.</p>
+</section>
+
+<section class="slide" aria-label="Jakość odczytu">
+  <h2>Najpewniejsze są kwoty odczytane z sentencji</h2>
+  <h3 style="left:60px;top:146px;width:700px">Kwoty poprawne w ocenie ręcznej</h3>
+  <p style="left:60px;top:200px;width:700px">75 z 99, ok. 76%</p>
+  <h3 style="left:840px;top:146px;width:700px">Drugi model uzupełnił opisy (na 100 wyroków)</h3>
+  <svg id="chart-amounts" viewBox="0 0 1600 900" role="img" aria-label="Poprawne kwoty: z sentencji 73 z 80, z uzasadnienia 2 z 19."></svg>
+  <svg id="chart-review" viewBox="0 0 1600 900" role="img" aria-label="Po recenzji przybyło wyroków z przyjętym opisem: przyczyna 34 do 88, szkoda 21 do 88, ograniczenia 12 do 63."></svg>
+  <p style="left:60px;top:672px;width:1480px;line-height:1.25">W drugiej instancji kwotę należy odczytywać tylko z sentencji albo pominąć wyrok.</p>
+  <p class="muted" style="left:60px;top:766px;width:1480px">Próba 100 wyroków, dane zweryfikowane ręcznie</p>
+</section>
+
+<section class="slide" aria-label="Sprawy i podział">
+  <h2>Jedna sprawa to jeden rekord</h2>
+  <p style="left:60px;top:120px;width:1480px;line-height:1.25">Wyroki łączy się w sprawy. Sprawy z tego samego zdarzenia trafiają do jednego zbioru.</p>
+  <div class="case" style="left:60px;top:195px;width:884px;height:160px"></div>
+  <p style="left:82px;top:254px;width:150px;font-size:32px;line-height:42px;font-weight:600">Sprawa A</p>
+  <div class="box card out" data-step="1" style="left:232px;top:223px;width:330px;height:104px">I instancja: kwota</div>
+  <div class="box card" style="left:602px;top:223px;width:330px;height:104px">Apelacja: nowa kwota</div>
+  <p class="hid" data-step="1" style="left:966px;top:201px;width:230px;font-size:30px;line-height:34px">kwota <br>z apelacji</p>
+  <div class="box pending" style="left:1210px;top:195px;width:330px;height:160px;font-size:32px"><span class="plate">Zbiór uczący,<br>ok. 85%</span></div>
+  <div class="case" style="left:60px;top:385px;width:884px;height:160px"></div>
+  <p style="left:82px;top:444px;width:150px;font-size:32px;line-height:42px;font-weight:600">Sprawa B</p>
+  <div class="box card" style="left:232px;top:413px;width:330px;height:104px">I instancja: kwota</div>
+  <div class="box card out" data-step="1" style="left:602px;top:413px;width:330px;height:104px">Apelacja: oddalona</div>
+  <p class="hid" data-step="1" style="left:966px;top:391px;width:230px;font-size:30px;line-height:34px">kwota <br>z I instancji</p>
+  <div class="box pending" style="left:1210px;top:385px;width:330px;height:160px;font-size:32px"><span class="plate">Zbiór testowy,<br>ok. 15%</span></div>
+  <div class="case" style="left:60px;top:575px;width:884px;height:160px"></div>
+  <p style="left:82px;top:634px;width:150px;font-size:32px;line-height:42px;font-weight:600">Sprawa C</p>
+  <div class="box card out" data-step="1" style="left:232px;top:603px;width:330px;height:104px">I instancja: kwota</div>
+  <div class="box card out" data-step="1" style="left:602px;top:603px;width:330px;height:104px">Apelacja: 0 zł</div>
+  <p class="hid" data-step="1" style="left:966px;top:620px;width:230px;font-size:30px;line-height:34px">0 zł: sprawa <br>wyłączona</p>
+  <p style="left:1210px;top:581px;width:330px;line-height:1.25">W przygotowaniu: podział na pełnych danych</p>
+  <p style="left:60px;top:768px;width:1480px">Opis sprawy pochodzi z I instancji, a braki uzupełnia apelacja.</p>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="flow" d="M562 275H602"/><path class="flow" d="M562 465H602"/><path class="flow" d="M562 655H602"/>
+    <g class="hid" data-step="1"><path class="arrow" d="M944 275H1194"/><path class="arrow" d="M944 465H1194"/></g>
+  </svg>
+</section>
+
+<section class="slide" aria-label="Cel modelu">
+  <h2>Inflacja wpływa na dane i na prognozę</h2>
+  <h3 style="left:60px;top:146px;width:900px">Mediana zasądzonej kwoty, tys. zł</h3>
+  <h3 class="dim" data-step="2" style="left:1050px;top:146px;width:490px;font-size:34px">Przykład: prognoza na 2028 r.</h3>
+  <svg id="chart-median" viewBox="0 0 1600 900" role="img" aria-label="Wykres liniowy: w cenach z 2025 r. mediany z wcześniejszych lat są wyraźnie wyższe niż kwoty z wyroków; w 2012 r. 31 326 zł zamiast 20 000 zł."></svg>
+  <svg id="chart-prices" class="dim" data-step="2" viewBox="0 0 1600 900" role="img" aria-label="Poziom cen względem 2025 r.: wzrost od ok. 64% w 2012 r. do 100% w 2025 r.; przy 3,6% rocznie ok. 111% w 2028 r."></svg>
+  <p class="label dim" data-step="2" style="left:1050px;top:196px;width:490px">Poziom cen, 2025 r. = 100%</p>
+  <div class="box dim" data-step="2" style="left:1050px;top:610px;width:190px;height:120px"><strong>30 000 zł</strong><small>ceny z 2025 r.</small></div>
+  <div class="box amount dim" data-step="2" style="left:1350px;top:610px;width:190px;height:120px"><strong>33 358 zł</strong><small>ceny z 2028 r.</small></div>
+  <p class="label dim" data-step="2" style="left:1242px;top:622px;width:106px;text-align:center">×1,112</p>
+  <p class="dim" data-step="2" style="left:60px;top:778px;width:1480px">Dla lat bez wskaźnika GUS powtarza się ostatnia znana inflacja: 3,6% rocznie.</p>
+</section>
+
+<section class="slide" aria-label="Wejście modelu">
+  <h2>Tekst i dane sądu stają się jednym wierszem liczb</h2>
+  <svg viewBox="0 0 1600 900" aria-hidden="true">
+    <g class="dim" data-step="1"><path class="arrow" d="M430 167H454"/><path class="arrow" d="M430 227H454"/><path class="arrow" d="M430 287H454"/><path class="arrow" d="M930 227H950V325H1344V374"/><path class="arrow" d="M1040 325V374"/><path class="arrow" d="M1192 325V374"/></g>
+    <g class="dim" data-step="2"><path class="arrow" d="M430 370H454"/><path class="arrow" d="M430 428H454"/><path class="arrow" d="M430 486H454"/><path class="arrow" d="M430 544H454"/><path class="arrow" d="M430 602H454"/><path class="flow" d="M820 370H865V605"/><path class="arrow" d="M820 605H1484V476"/></g>
+  </svg>
+  <div class="box story" style="left:60px;top:140px;width:370px;height:54px">Przyczyna</div>
+  <div class="box story" style="left:60px;top:200px;width:370px;height:54px">Szkoda</div>
+  <div class="box story" style="left:60px;top:260px;width:370px;height:54px">Ograniczenia</div>
+  <div class="box dim" data-step="1" style="left:470px;top:140px;width:460px;height:174px">MiniLM: zamiana opisu <br>na 384 liczby</div>
+  <div class="box court" style="left:60px;top:345px;width:370px;height:50px">Liczba uprawnionych</div>
+  <div class="box court" style="left:60px;top:403px;width:370px;height:50px">Szczebel sądu</div>
+  <div class="box court" style="left:60px;top:461px;width:370px;height:50px">Instancja</div>
+  <div class="box court" style="left:60px;top:519px;width:370px;height:50px">Wielkość miejscowości</div>
+  <div class="box court" style="left:60px;top:577px;width:370px;height:50px">Rodzaj postępowania</div>
+  <div class="box dim" data-step="2" style="left:470px;top:345px;width:350px;height:50px">liczba + kolumna braku</div>
+  <div class="box dim" data-step="2" style="left:470px;top:403px;width:350px;height:224px">kolumny 0/1, <br>po jednej na kategorię</div>
+  <h3 style="left:970px;top:140px;width:570px">Jeden wiersz na sprawę</h3>
+  <p class="label dim" data-step="1" style="left:970px;top:194px;width:570px">3 × (384 liczby + kolumna braku)</p>
+  <div class="cells story-fill" data-step="1" style="left:970px;top:390px;width:140px"><i></i><i></i><i>…</i><i></i><i class="gap"></i></div>
+  <div class="cells story-fill" data-step="1" style="left:1122px;top:390px;width:140px"><i></i><i></i><i>…</i><i></i><i class="gap"></i></div>
+  <div class="cells story-fill" data-step="1" style="left:1274px;top:390px;width:140px"><i></i><i></i><i>…</i><i></i><i class="gap"></i></div>
+  <div class="cells zero hid" data-step="3" style="left:1274px;top:390px;width:140px"><i>0</i><i>0</i><i>…</i><i>0</i><i class="gap">1</i></div>
+  <div class="cells court-fill" data-step="2" style="left:1428px;top:390px;width:112px"><i></i><i></i><i>…</i><i></i></div>
+  <p class="label" style="left:960px;top:467px;width:160px;text-align:center">przyczyna</p>
+  <p class="label" style="left:1122px;top:467px;width:140px;text-align:center">szkoda</p>
+  <p class="label" style="left:1254px;top:467px;width:180px;text-align:center">ograniczenia</p>
+  <p class="label" style="left:1380px;top:317px;width:160px;text-align:right">dane sądu i sprawy</p>
+  <p class="label hid" data-step="3" style="left:1000px;top:514px;width:440px;text-align:right">brak opisu: same zera i 1 w kolumnie braku</p>
+  <p style="left:60px;top:664px;width:1480px;text-wrap:wrap">Dopasowanie tylko na zbiorze uczącym; skrócenie opisów (PCA) opcjonalne. <br>Kwoty żądane i zasądzone nie są wejściem modelu. <br>Bez roku wyroku: zmianę cen uwzględnia już przeliczenie kwot.</p>
+</section>
+
+<section class="slide" aria-label="Wybór modelu">
+  <h2>Dlaczego las losowy?</h2>
+  <svg id="forest" viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow" d="M180 265H209"/><path class="arrow" d="M555 265H584"/><path class="arrow" d="M740 265H769"/></svg>
+  <div class="box" style="left:60px;top:160px;width:120px;height:210px">Wiersz liczb</div>
+  <div class="box" style="left:225px;top:160px;width:330px;height:210px;justify-content:flex-end;padding-bottom:12px;background:none">Wiele drzew <br>decyzyjnych</div>
+  <div class="box" style="left:600px;top:160px;width:140px;height:210px">Średnia</div>
+  <div class="box amount" style="left:785px;top:160px;width:115px;height:210px">Kwota</div>
+  <ul style="left:60px;top:420px;width:840px;list-style:none">
+    <li style="border-top:2px solid var(--rule);padding:22px 0">Mało danych: 1602 wyroki po weryfikacji</li>
+    <li style="border-top:2px solid var(--rule);padding:22px 0">Liczby i kategorie razem, wspólna skala niewymagana</li>
+    <li style="border-top:2px solid var(--rule);padding:22px 0;border-bottom:2px solid var(--rule)">Zależności nieliniowe i łączny wpływ cech</li>
+  </ul>
+  <h3 style="left:950px;top:146px;width:590px">Co zostanie porównane</h3>
+  <table style="left:950px;top:200px;width:590px;table-layout:fixed">
+    <colgroup><col style="width:308px"><col></colgroup>
+    <tr style="height:48px"><th>Wariant</th><th>Wynik</th></tr>
+    <tr style="height:58px"><th style="vertical-align:middle">Punkty odniesienia</th><td rowspan="6" class="pending" style="padding:0;text-align:center;font-size:28px"><span class="plate" style="display:inline-block;padding:8px 2px">W przygotowaniu: trening i ocena</span></td></tr>
+    <tr style="height:54px"><td>Mediana ogólna</td></tr>
+    <tr style="height:84px"><td>Mediana według szczebla i roku</td></tr>
+    <tr style="height:58px"><th style="vertical-align:middle">Las losowy</th></tr>
+    <tr style="height:84px"><td>Tylko dane sądu i sprawy</td></tr>
+    <tr style="height:54px"><td>Tekst i dane razem</td></tr>
+  </table>
+  <p style="left:60px;top:724px;width:1480px;text-wrap:wrap">Las uczy się logarytmu kwoty, żeby najwyższe kwoty nie zdominowały uczenia. <br>Ustawienia dobierze 5-krotna walidacja krzyżowa. Innych rodzajów modeli nie testowano.</p>
+</section>
+
+<section class="slide" aria-label="Dokładność">
+  <h2>Jak zostanie zmierzona dokładność</h2>
+  <div class="pending" style="left:270px;top:160px;width:440px;height:500px;--angle:45deg"></div>
+  <svg id="chart-accuracy" viewBox="0 0 1600 900" role="img" aria-label="Puste osie logarytmiczne: kwota rzeczywista i kwota przewidziana. Model nie jest jeszcze wytrenowany."></svg>
+  <p class="label plate" style="left:400px;top:0px;width:302px;top:auto;bottom:248px">W przygotowaniu: <br>model nie jest <br>jeszcze wytrenowany</p>
+  <table style="left:790px;top:154px;width:750px;table-layout:fixed">
+    <colgroup><col style="width:312px"><col><col><col></colgroup>
+    <tr style="height:112px;font-size:28px"><th style="padding-bottom:8px">Miara</th><th style="padding-bottom:8px">Mediana ogólna</th><th style="padding-bottom:8px">Mediana: szczebel i rok</th><th style="padding-bottom:8px">Las losowy</th></tr>
+    <tr style="height:148px"><td>Błąd kwadratowy na skali log (proponowana główna)</td><td class="pending"></td><td class="pending"></td><td class="pending"></td></tr>
+    <tr style="height:68px"><td>RMSE w zł</td><td class="pending"></td><td class="pending"></td><td class="pending"></td></tr>
+    <tr style="height:68px"><td>MAE w zł</td><td class="pending"></td><td class="pending"></td><td class="pending"></td></tr>
+    <tr style="height:108px"><td>Prognozy w granicach 25% i 50%</td><td class="pending"></td><td class="pending"></td><td class="pending"></td></tr>
+  </table>
+  <p style="left:790px;top:698px;width:750px;font-size:36px">Zbiór testowy zostanie użyty raz.</p>
+</section>
+
+<section class="slide" aria-label="Inferencja">
+  <h2>Od opisu sprawy do szacunku kwoty</h2>
+  <svg viewBox="0 0 1600 900" aria-hidden="true"><path class="arrow dim" data-step="1" d="M380 220V238"/><path class="arrow dim" data-step="1" d="M380 324V342"/><path class="arrow dim" data-step="2" d="M380 428V446"/><path class="arrow dim" data-step="2" d="M380 532V550"/><path class="arrow dim" data-step="2" d="M380 636V654"/></svg>
+  <div class="box" style="left:60px;top:150px;width:640px;height:70px;font-size:32px">Odpowiedzi i ich sprawdzenie</div>
+  <div class="box dim" data-step="1" style="left:60px;top:254px;width:640px;height:70px;font-size:32px">Zapisane przekształcenia</div>
+  <div class="box dim" data-step="1" style="left:60px;top:358px;width:640px;height:70px;font-size:32px">Las losowy</div>
+  <div class="box dim" data-step="2" style="left:60px;top:462px;width:640px;height:70px;font-size:32px">Odwrócenie logarytmu</div>
+  <div class="box dim" data-step="2" style="left:60px;top:566px;width:640px;height:70px;font-size:32px">Przeliczenie na bieżące ceny</div>
+  <div class="box amount dim" data-step="2" style="left:60px;top:670px;width:640px;height:70px;font-size:32px">Kwota i zastrzeżenie</div>
+  <p style="left:760px;top:146px;width:780px;line-height:44px;white-space:nowrap;font-size:30px;font-weight:600">Skrypt w przygotowaniu, odpowiedzi przykładowe</p>
+  <div class="term" style="left:760px;top:204px;width:780px;height:536px">$ predict-compensation --model &lt;katalog&gt;
+Przyczyna: <span class="in">potrącenie pieszego</span>
+Szkoda: <span class="in">złamanie nogi, długotrwały ból</span>
+Ograniczenia (opcjonalnie): <span class="in">[pominięto]</span>
+Liczba uprawnionych: <span class="in">1</span>
+Szczebel sądu: <span class="in">okręgowy</span>
+Instancja: <span class="in">pierwsza</span>
+Wielkość miejscowości: <span class="in">od 500 tys.</span>
+Rodzaj postępowania: <span class="in">cywilne</span>
+
+<span class="hid" data-step="2">Szacunek: <span class="pending" style="width:120px"></span> zł, ceny z roku <span class="pending" style="width:80px"></span>
+Szacunek statystyczny, nie porada prawna.</span></div>
+  <p style="left:60px;top:768px;width:1480px;font-weight:600">Pozostało: dane uczące → trening → ocena → skrypt</p>
+</section>
+
+</main>
+<script>
+"use strict";
+// --- Wykresy: dane z data report ---
+const YEARS = [1105, 4282, 5143, 5256, 5892, 5268, 4087, 2692, 1812, 1589, 1557, 1379, 1181, 852, 375]; // 2012–2026
+const LEVELS = [["okręgowe", "ok.\u00a040%", 17219], ["apelacyjne", "ok.\u00a033%", 14189], ["rejonowe", "ok.\u00a027%", 11408]];
+const MEDIANS = [[20000, 31326], [26000, 40361], [29571, 45904], [21500, 33678], [17933, 28260], [14873, 22979], [16089, 24466], [15000, 22297], [13087, 18814], [16000, 21885], [20000, 23913], [17699, 18997], [30650, 31753], [21104, 21104]]; // 2012–2025: [kwota z wyroku, w cenach 2025]
+const REVIEW = [["przyczyna", 34, 88], ["szkoda", 21, 88], ["ograniczenia", 12, 63]];
+
+const byId = id => document.getElementById(id);
+const scale = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
+function draw(parent, tag, attrs, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  if (text !== undefined) node.textContent = text;
+  return parent.appendChild(node);
+}
+// Słupek zaokrąglony tylko od strony wartości.
+const column = (x, y, w, base) => `M${x} ${base}V${y + 4}q0-4 4-4h${w - 8}q4 0 4 4V${base}Z`;
+const bar = (x, y, w, h) => `M${x} ${y}h${w - 4}q4 0 4 4v${h - 8}q0 4-4 4H${x}Z`;
+
+{ // 1: arkusz wyroku
+  const g = byId("ruling");
+  draw(g, "rect", { x: 960, y: 70, width: 340, height: 815, fill: "var(--paper)", stroke: "var(--rule)", "stroke-width": 2.5 });
+  const line = (y, x = 1000, w = 260) => draw(g, "rect", { class: "ruling", x, y, width: w, height: 14, rx: 2 });
+  const marked = (y, rows, color) => {
+    draw(g, "rect", { x: 986, y: y - 13, width: 288, height: rows * 34 + 6, rx: 3, fill: `var(--${color}-bg)` });
+    draw(g, "path", { d: `M1274 ${y - 10 + rows * 17}H1360`, stroke: `var(--${color})`, "stroke-width": 4 });
+  };
+  line(125, 1060, 140);
+  marked(195, 3, "court"); line(195); line(229); line(263, 1000, 170);
+  line(330, 1080, 100); line(364);
+  marked(439, 1, "amount"); line(439); line(500); line(534, 1000, 200);
+  line(587, 1060, 140);
+  marked(653, 4, "story"); line(653); line(687); line(721); line(755, 1000, 190);
+  line(816);
+}
+{ // 4: lata i szczeble
+  const g = byId("chart-years"), y = scale(0, 6000, 750, 250), step = 53, x = i => 158 + i * step;
+  for (const v of [0, 2000, 4000, 6000]) {
+    draw(g, "line", { class: v ? "grid" : "axis", x1: 145, x2: 955, y1: y(v), y2: y(v) });
+    draw(g, "text", { x: 131, y: y(v) + 10, "text-anchor": "end" }, v);
+  }
+  YEARS.forEach((n, i) => {
+    draw(g, "path", { d: column(x(i) + 9, y(n), 35, y(0)), fill: "var(--ink)" });
+    if (i % 2 === 0) draw(g, "text", { x: x(i) + 26, y: 790, "text-anchor": "middle" }, 2012 + i);
+  });
+  draw(g, "text", { class: "val", x: x(4) + 26, y: y(6000) - 10, "text-anchor": "middle" }, "5892");
+  const h = byId("chart-level"), w = scale(0, 17219, 0, 370);
+  LEVELS.forEach(([name, share, n], i) => {
+    const top = 204 + i * 107;
+    draw(h, "text", { class: "val", x: 1020, y: top + 34, style: "font-weight:400" }, name);
+    draw(h, "path", { d: bar(1020, top + 48, w(n), 40), fill: "var(--ink)" });
+    draw(h, "text", { class: "val", x: 1020 + w(n) + 14, y: top + 79 }, share);
+  });
+}
+{ // 7: kwoty i recenzja
+  const g = byId("chart-amounts");
+  [["z\u00a0sentencji", "73 z\u00a080, ok.\u00a091%", 73 / 80], ["z\u00a0uzasadnienia", "2 z\u00a019, ok.\u00a011%", 2 / 19]].forEach(([name, value, share], i) => {
+    const top = 345 + i * 155;
+    draw(g, "text", { class: "val", x: 60, y: top, style: "font-weight:400" }, name);
+    draw(g, "text", { class: "val", x: 760, y: top, "text-anchor": "end" }, value);
+    draw(g, "rect", { x: 60, y: top + 20, width: 700, height: 60, fill: "var(--paper)", stroke: "var(--rule)", "stroke-width": 2.5 });
+    draw(g, "path", { d: bar(60, top + 20, 700 * share, 60), fill: "var(--amount)" });
+  });
+  const h = byId("chart-review"), x = scale(0, 100, 1080, 1500);
+  const hollow = { r: 11, fill: "var(--bg)", stroke: "var(--story)", "stroke-width": 4 }, full = { r: 13, fill: "var(--story)" };
+  draw(h, "circle", { cx: 853, cy: 268, ...hollow });
+  draw(h, "text", { x: 876, y: 278 }, "sam Basal");
+  draw(h, "circle", { cx: 1063, cy: 268, ...full });
+  draw(h, "text", { x: 1088, y: 278 }, "po recenzji Claude Sonnet");
+  for (const v of [0, 50, 100]) {
+    draw(h, "line", { class: v ? "grid" : "axis", x1: x(v), x2: x(v), y1: 308, y2: 590 });
+    draw(h, "text", { x: x(v), y: 626, "text-anchor": "middle" }, v);
+  }
+  REVIEW.forEach(([name, before, after], i) => {
+    const y = 375 + i * 90;
+    draw(h, "text", { class: "val", x: 840, y: y + 11, style: "font-weight:400" }, name);
+    draw(h, "line", { x1: x(before), x2: x(after), y1: y, y2: y, stroke: "var(--story)", "stroke-width": 5 });
+    draw(h, "circle", { cx: x(before), cy: y, ...hollow });
+    draw(h, "circle", { cx: x(after), cy: y, ...full });
+    draw(h, "text", { class: "val", x: x(before), y: y - 22, "text-anchor": "middle" }, before);
+    draw(h, "text", { class: "val", x: x(after), y: y - 22, "text-anchor": "middle" }, after);
+  });
+}
+{ // 9: mediany
+  const g = byId("chart-median"), x = scale(2012, 2025, 300, 950), y = scale(0, 50000, 710, 225);
+  for (let v = 0; v <= 50; v += 10) {
+    draw(g, "line", { class: v ? "grid" : "axis", x1: 115, x2: 970, y1: y(v * 1000), y2: y(v * 1000) });
+    draw(g, "text", { x: 100, y: y(v * 1000) + 10, "text-anchor": "end" }, v);
+  }
+  const path = k => "M" + MEDIANS.map((m, i) => `${x(2012 + i)} ${y(m[k])}`).join("L");
+  for (let year = 2012; year <= 2024; year += 2) draw(g, "text", { x: x(year), y: 748, "text-anchor": "middle" }, year);
+  draw(g, "path", { d: path(0), fill: "none", stroke: "var(--reject)", "stroke-width": 4 });
+  const real = draw(g, "path", { class: "real", "data-step": 1, d: path(1), fill: "none", stroke: "var(--amount)", "stroke-width": 4 });
+  real.style.setProperty("--from", `path("${path(0)}")`);
+  const dot = (i, k, fill) => draw(g, "circle", { cx: x(2012 + i), cy: y(MEDIANS[i][k]), r: 8, fill, stroke: "var(--bg)", "stroke-width": 2 });
+  MEDIANS.forEach((m, i) => {
+    dot(i, 0, "var(--reject)");
+    const moved = dot(i, 1, "var(--amount)");
+    moved.classList.add("real");
+    moved.dataset.step = 1;
+    moved.style.setProperty("--dy", `${y(m[0]) - y(m[1])}px`);
+  });
+  draw(g, "text", { class: "val halo", x: x(2012) - 18, y: y(20000) + 11, "text-anchor": "end" }, "20\u00a0000\u00a0zł");
+  draw(g, "text", { class: "val halo hid", "data-step": 1, x: x(2012) - 18, y: y(31326) + 11, "text-anchor": "end" }, "31\u00a0326\u00a0zł");
+  draw(g, "text", { class: "val halo", x: x(2012) + 20, y: y(6000) + 10, style: "font-weight:400" }, "kwoty z\u00a0wyroków");
+  draw(g, "text", { class: "val halo hid", "data-step": 1, x: x(2015) + 10, y: y(38500), style: "font-weight:400" }, "w\u00a0cenach z\u00a02025\u00a0r.");
+}
+{ // 9: poziom cen; po 2025 r. powtarza się ostatni wskaźnik GUS, jak w price_factor
+  const LEVELS_CPI = [63.8, 64.4, 64.4, 63.8, 63.5, 64.7, 65.8, 67.3, 69.6, 73.1, 83.6, 93.2, 96.5, 100.0, 103.6, 107.3, 111.2]; // 2012–2028
+  const g = byId("chart-prices"), x = scale(2012, 2028, 1145, 1495), y = scale(60, 120, 530, 265);
+  for (const v of [60, 80, 100]) {
+    draw(g, "line", { class: v > 60 ? "grid" : "axis", x1: 1130, x2: 1540, y1: y(v), y2: y(v) });
+    draw(g, "text", { x: 1120, y: y(v) + 10, "text-anchor": "end" }, v + "%");
+  }
+  for (const year of [2012, 2025]) draw(g, "text", { x: x(year), y: 578, "text-anchor": "middle" }, year);
+  const path = (from, to) => "M" + LEVELS_CPI.slice(from, to).map((v, i) => `${x(2012 + from + i)} ${y(v)}`).join("L");
+  draw(g, "path", { d: path(0, 14), fill: "none", stroke: "var(--ink)", "stroke-width": 4 });
+  draw(g, "path", { d: path(13, 17), fill: "none", stroke: "var(--ink)", "stroke-width": 4, "stroke-dasharray": "9 7" });
+  for (const i of [13, 16]) draw(g, "circle", { cx: x(2012 + i), cy: y(LEVELS_CPI[i]), r: 8, fill: "var(--ink)", stroke: "var(--bg)", "stroke-width": 2 });
+  draw(g, "text", { class: "val halo", x: x(2028) + 45, y: y(LEVELS_CPI[16]) - 18, "text-anchor": "end" }, "2028: ok.\u00a0111%");
+  draw(g, "path", { class: "arrow", d: "M1240 690H1334" });
+}
+{ // 11: drzewa
+  const g = draw(byId("forest"), "g", { fill: "var(--ink)", stroke: "var(--ink)", "stroke-width": 2.5, transform: "translate(-70 -66) scale(1.15)" });
+  for (const cx of [300, 376, 452]) {
+    draw(g, "path", { d: `M${cx} 222L${cx - 17} 252M${cx} 222L${cx + 17} 252M${cx - 17} 252L${cx - 26} 282M${cx - 17} 252L${cx - 8} 282M${cx + 17} 252L${cx + 8} 282M${cx + 17} 252L${cx + 26} 282`, fill: "none" });
+    for (const [dx, y] of [[0, 222], [-17, 252], [17, 252], [-26, 282], [-8, 282], [8, 282], [26, 282]]) draw(g, "circle", { cx: cx + dx, cy: y, r: 4.5 });
+  }
+  draw(g, "text", { x: 512, y: 258, "text-anchor": "middle", stroke: "none", style: "font-size:34px;fill:var(--ink)" }, "…");
+}
+{ // 12: puste osie
+  const g = byId("chart-accuracy");
+  ["100\u00a0zł", "10\u00a0tys.\u00a0zł", "1\u00a0mln\u00a0zł"].forEach((name, i) => {
+    const x = 270 + i * 220, y = 660 - i * 250;
+    draw(g, "line", { class: "axis", x1: x, x2: x, y1: 660, y2: 670 });
+    draw(g, "line", { class: "axis", x1: 260, x2: 270, y1: y, y2: y });
+    draw(g, "text", { x, y: 714, "text-anchor": "middle" }, name);
+    draw(g, "text", { x: 250, y: y + 10, "text-anchor": "end" }, name);
+  });
+  draw(g, "path", { class: "axis", d: "M270 160V660H710", fill: "none" });
+  draw(g, "path", { d: "M270 660L710 160", stroke: "var(--ink)", "stroke-width": 3.5 });
+  draw(g, "text", { x: 490, y: 766, "text-anchor": "middle", style: "fill:var(--ink)" }, "Kwota rzeczywista");
+  draw(g, "text", { transform: "translate(88 410) rotate(-90)", "text-anchor": "middle", style: "fill:var(--ink)" }, "Kwota przewidziana");
+  draw(g, "text", { class: "halo", transform: "translate(472 404) rotate(-48.65)", "text-anchor": "middle", style: "fill:var(--ink)" }, "prognoza = kwota");
+}
+
+// --- Stopka i nawigacja: stan = (slajd, krok) ---
+const slides = [...document.querySelectorAll(".slide")];
+const SECTIONS = [["Dane", 1], ["Przygotowanie", 8], ["Model", 11], ["Użycie", 13]]; // [nazwa, pierwszy slajd]
+slides.slice(1).forEach((node, i) => {
+  const number = i + 2, current = SECTIONS.filter(s => s[1] <= number).pop();
+  const footer = node.appendChild(document.createElement("footer"));
+  for (const section of SECTIONS) {
+    const name = footer.appendChild(document.createElement(section === current ? "b" : "span"));
+    name.textContent = name.dataset.name = section[0];
+  }
+  footer.appendChild(document.createElement("span")).textContent = `${number} / ${slides.length}`;
+});
+
+const steps = slides.map(node => Math.max(0, ...[...node.querySelectorAll("[data-step]")].map(part => +part.dataset.step)));
+const clamp = (v, max) => Math.min(Math.max(v || 0, 0), max);
+let slide = 0, step = 0;
+function render(nextSlide, nextStep) {
+  slide = clamp(nextSlide, slides.length - 1);
+  step = clamp(nextStep, steps[slide]);
+  slides.forEach((node, i) => node.classList.toggle("active", i === slide));
+  slides[slide].querySelectorAll("[data-step]").forEach(node => node.classList.toggle("on", +node.dataset.step <= step));
+  history.replaceState(null, "", `#${slide + 1}${step ? "." + step : ""}`);
+}
+function next() {
+  if (step < steps[slide]) render(slide, step + 1);
+  else if (slide < slides.length - 1) render(slide + 1, 0);
+}
+function back() {
+  if (step > 0) render(slide, step - 1);
+  else if (slide > 0) render(slide - 1, steps[slide - 1]);
+}
+function fromHash() {
+  const [s, k] = location.hash.slice(1).split(".").map(v => parseInt(v, 10));
+  render(s - 1, k);
+}
+function fit() {
+  document.querySelector(".stage").style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`;
+  // Krój zastępczy (np. Segoe UI) bywa szerszy: tytuł zmniejsza się tak, by został w jednym wierszu.
+  slides.slice(1).forEach((node, i) => {
+    const title = node.querySelector("h2");
+    node.classList.add("active"); // ukryty slajd nie ma wymiarów
+    title.style.fontSize = "";
+    if (title.scrollWidth > title.clientWidth) title.style.fontSize = `${Math.floor(56 * title.clientWidth / title.scrollWidth)}px`;
+    node.classList.toggle("active", i + 1 === slide);
+  });
+}
+addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const action = {
+    ArrowRight: next, " ": next, PageDown: next, ArrowLeft: back, PageUp: back,
+    Home: () => render(0, 0), End: () => render(slides.length - 1, Infinity),
+    f: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+  }[event.key.length > 1 ? event.key : event.key.toLowerCase()];
+  if (!action) return;
+  event.preventDefault();
+  if (!event.repeat) action();
+});
+addEventListener("click", event => event.clientX < innerWidth * .15 ? back() : next());
+addEventListener("hashchange", fromHash);
+addEventListener("resize", fit);
+fit();
+fromHash();
+</script>
+</body>
+</html>
