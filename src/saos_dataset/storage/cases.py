@@ -41,6 +41,14 @@ SPLIT_SCHEMA = pa.schema([
     ('cv_fold', pa.int8()),
 ])
 
+TRAINING_SCHEMA = pa.schema([
+    ('case_id', pa.int64()),
+    ('fold', pa.int8()),
+    ('partition', pa.string()),
+    ('y', pa.float64()),
+    ('x', pa.list_(pa.float32())),
+])
+
 EMBEDDING_DIMENSION = 384
 EMBEDDING_SCHEMA = pa.schema([
     ('case_id', pa.int64()),

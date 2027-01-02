@@ -6,6 +6,8 @@ Maintain a concise record of completed work, findings, and outstanding tasks. Af
 
 ## Summary
 
+The draft `train_regressor` pipeline fits a scikit-learn median baseline from an exact, tabular prepared Parquet artifact, validates the final training tensors with PyTorch, and saves a versioned ZenML model. CV, Random Forest and holdout evaluation remain pending.
+
 Added the opt-in `find_targets_v2` pipeline for judgment-level non-pecuniary compensation. It shares artifact handling with v1 and leaves the default training workflow unchanged. On the local 100-judgment audit, v2 matched 77 of 98 determinate labels (v1: 33), leaving 21 expected amounts unresolved. An independent audit and full-corpus run remain pending.
 
 The explorer and data report select local Parquet files only. A separate S3 download form saves one exact object locally without affecting ZenML artifact storage.
@@ -105,8 +107,6 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 
 ## Log
 
-- 2026-12-18: Replaced the first data_report_nb.py form (dataset plus selection, eligibility, amount, fragment, reason and paging filters with Apply) by a plain dataset dropdown, like the chapter 5 selector, preselecting the 2026-12-12 find_targets dataset; chapter 4 now renders without Apply. The judgment explorer at the end has no filters: it previews the first 50 rows, while previous/next navigation and ID lookup cover all rows. Verified marimo check --strict and in the browser on S3 (find_targets preselected, chapter 4 charts, explorer 1 of 42 816).
-
 - 2026-12-18: data_report_nb.py now lists the launch directory (including S3) without a click and shows three independent, always visible dataset dropdowns built by one shared helper: chapter 4 defaults to the 2026-12-12 find_targets dataset, chapter 5 and the first part of chapter 6 to the Basal-only extract_features dataset (15-12-18), and the rest of chapter 6 onwards to the LLM-reviewed dataset (15-23-08), placed between the two chapter 6 bullets. Each processed selection shows a footer-only summary and exposes basal_path or reviewed_path. docs/data-report.md lists these defaults. Verified marimo check --strict and in the browser on S3: all three defaults preselected with no clicks, and changing the first dropdown leaves the others in place.
 
 - 2026-12-18: In data_report_nb.py moved the dataset metadata panel directly below the directory/S3 prefix field, before any dataset dropdown, and removed its sentence about saved and blank fields. The panel still describes the chapter 4 dataset. Verified marimo check --strict and the rendered order in the browser.
@@ -204,3 +204,5 @@ Tests validate behavior with controlled inputs rather than pinning experiment se
 - 2026-12-30: Added one-click notebook execution of the five ZenML pipelines. Verified exact artifact handoffs, optional split reuse and stopping at the first failure with mocked stages.
 
 - 2027-01-01: Added a separate, versioned `find_targets_v2` stage with shared Parquet I/O and focused extraction tests. The local comparison corrected 54 of 65 v1 disagreements, and 10 previously correct labels became null. No old artifacts were overwritten and no audited Parquet was committed.
+
+- 2027-01-02: Added the train-only dummy regression draft. It consumes the exact prepared tabular artifact and saves a model linked to that input; no holdout scores or real-data performance results are produced.
