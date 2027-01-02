@@ -7,7 +7,7 @@ from saos_dataset.preprocessing.case_splits import CV_FOLDS, validate_manifest
 from saos_dataset.preprocessing.feature_preprocessor import FeaturePreprocessor
 from saos_dataset.preprocessing.text_preprocessor import TextPreprocessor
 from saos_dataset.preprocessing.transforms.rules import TEXT_FIELDS
-from saos_dataset.storage.cases import EMBEDDING_DIMENSION
+from saos_dataset.storage.cases import EMBEDDING_DIMENSION, TRAINING_SCHEMA
 
 
 def prepare_fold_inputs(rows, targets, manifest, settings, embeddings=None):
@@ -67,7 +67,7 @@ def prepare_fold_inputs(rows, targets, manifest, settings, embeddings=None):
                 'partition': pa.array([partition] * len(ids), type=pa.string()),
                 'y': pa.array([targets[case_id]['y'] for case_id in ids], type=pa.float64()),
                 'x': pa.ListArray.from_arrays(offsets, pa.array(matrix.ravel().astype(np.float32))),
-            }))
+            }, schema=TRAINING_SCHEMA))
     return pa.concat_tables(matrices), state
 
 

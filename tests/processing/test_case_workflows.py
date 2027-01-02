@@ -71,6 +71,7 @@ def run_smoke(output_directory):
     """
     import numpy as np
     import pyarrow.parquet as pq
+    from zenml.enums import ArtifactType
     from zenml.utils.source_utils import set_custom_source_root
 
     set_custom_source_root(str(Path(__file__).resolve().parents[2] / 'src'))
@@ -78,8 +79,8 @@ def run_smoke(output_directory):
     from saos_dataset.storage.cases import EMBEDDING_DIMENSION
     from saos_workflows.execution import run_local_stage
 
-    collect, target, case, feature, prepare = [import_module('saos_workflows.pipelines.' + name) for name in (
-        'collect_cases', 'find_targets', 'build_case_dataset', 'extract_features', 'prepare_training_data',
+    collect, target, case, feature, prepare, train = [import_module('saos_workflows.pipelines.' + name) for name in (
+        'collect_cases', 'find_targets', 'build_case_dataset', 'extract_features', 'prepare_training_data', 'train_regressor',
     )]
 
     async def case_features(cases, judgments, config, review_model):
@@ -148,10 +149,19 @@ def run_smoke(output_directory):
     case_id = str(version(cases, 'build_case_dataset').id)
     tabular = run(feature.extract_features, artifact_id=case_id)
     baseline = run(prepare.prepare_training_data, artifact_id=str(version(tabular, 'extract_features').id))
-    matrix = pq.read_table(version(baseline, 'prepare_training_data').load().uri)
+    prepared = version(baseline, 'prepare_training_data')
+    matrix = pq.read_table(prepared.load().uri)
     assert set(matrix['partition'].to_pylist()) == {'train', 'validation', 'test'}
     state = version(baseline, 'prepare_training_data', 'preprocessors').load()
     assert len(state) == 6 and state['-1']['text'] is None
+    model_run = run(train.train_regressor, prepared_artifact_id=str(prepared.id))
+    model_version = version(model_run, 'train_regressor', 'model')
+    assert model_version.type == ArtifactType.MODEL
+    model = model_version.load()
+    assert model['prepared_artifact_id'] == str(prepared.id)
+    final_train = [row for row in matrix.to_pylist() if row['fold'] == -1 and row['partition'] == 'train']
+    expected = np.median([row['y'] for row in final_train])
+    np.testing.assert_allclose(model['estimator'].predict([final_train[0]['x']]), [expected])
     split = version(baseline, 'create_splits')
     reviewed = run(feature.extract_features, artifact_id=case_id, review_model='controlled')
     trained = run(prepare.prepare_training_data, artifact_id=str(version(reviewed, 'extract_features').id),

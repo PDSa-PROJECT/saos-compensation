@@ -71,6 +71,18 @@ To add text, run `extract_features` again on the **same case artifact** with `re
 
 `embed_descriptions_step` publishes Zstandard-compressed Parquet with one row per case and three fixed-size 384-element `float32` vectors. Each field has a missing flag; absent texts use zero vectors. The footer records encoder settings and the source artifact version. Pass `embeddings_artifact_id` to reuse vectors from that exact feature artifact in subsequent text experiments. `prepare_training_data_step` publishes `case_id`, `fold`, `partition`, `x` and `y`, plus a separate fitted-state artifact. Fold `-1` denotes the final training/test partition; CV folds are `0`–`4`. Load fitted state only from trusted runs.
 
+### Train a dummy regressor
+
+```python
+from saos_workflows.pipelines.train_regressor import train_regressor
+
+matrix = prepared.steps["prepare_training_data_step"].outputs["output"][0]
+run = train_regressor(prepared_artifact_id=str(matrix.id))
+model_version = run.steps["train_regressor_step"].outputs["model"][0]
+```
+
+This programmatic draft accepts an exact tabular prepared artifact version, not a feature Parquet or a file path. It checks final training tensors on CPU with PyTorch and fits a scikit-learn `DummyRegressor` that predicts the median of the saved log targets. It uses only `fold=-1, partition=train` and publishes the estimator, scikit-learn version, and input UUID as one Cloudpickle model artifact in the active ZenML store. Load it only from a trusted run. Cross-validation, holdout evaluation, and notebook integration are not implemented.
+
 Relative `config_dir`, cache paths and `.env` use the process working directory; managed output locations come from ZenML. No pipeline discovers a repository root from source. Processing `config["paths"]` supplies `MODEL_CACHE_PATH`, `ENCODER_CACHE_PATH` and `LOCALITIES_PATH` (defaults: `basal_weights`, `embedding_weights`, `tmp/gugik`).
 
 Legacy processing retains its existing page/output durability, checkpoints and feature admission rules. The case workflow keeps the original nominal award and stores reviewed evidence separately from model inputs.
